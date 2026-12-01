@@ -10,10 +10,14 @@ internal static class McpBoundary
     {
         app.Use(async (http, next) =>
         {
-            if (http.Request.Path.StartsWithSegments(Path))
+            var path = http.Request.Path;
+            var isResource = path.StartsWithSegments(Path);
+            var isIssuer = path.StartsWithSegments("/oauth")
+                || path.StartsWithSegments("/.well-known/oauth-authorization-server");
+            if (isResource || isIssuer)
             {
                 http.Response.Headers.CacheControl = "private, no-store";
-                if (settings is null)
+                if (settings is null || (isIssuer && !settings.Integrated))
                 {
                     http.Response.StatusCode = StatusCodes.Status404NotFound;
                     return;
@@ -27,7 +31,7 @@ internal static class McpBoundary
 
                 // Native clients omit Origin. A browser must speak for the configured
                 // workspace origin, independently of Host and forwarded headers.
-                if (http.Request.Headers.TryGetValue("Origin", out var origins)
+                if (isResource && http.Request.Headers.TryGetValue("Origin", out var origins)
                     && (origins.Count != 1 || !string.Equals(origins[0], settings.Origin, StringComparison.OrdinalIgnoreCase)))
                 {
                     http.Response.StatusCode = StatusCodes.Status403Forbidden;

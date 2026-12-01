@@ -57,6 +57,7 @@ public static class InfrastructureServices
         services.AddScoped<IBrowserSessions, BrowserSessions>();
         services.AddScoped<IRecoveryCodes, RecoveryCodes>();
         services.AddScoped<IAgentAccessStore, AgentAccessStore>();
+        services.AddScoped<McpGrantStore>();
         services.AddScoped<IApplicationSwitch, ApplicationSwitch>();
         services.AddScoped<IScratchpadEntries, ScratchpadEntries>();
         services.AddScoped<IStoredFiles, StoredFiles>();

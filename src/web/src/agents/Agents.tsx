@@ -3,15 +3,12 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type Schemas } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Field, Refused, selectClass } from "@/shared/Form";
+import { Field, Refused } from "@/shared/Form";
+import { AgentPermissions } from "@/agents/AgentPermissions";
 import { refusal } from "@/session/useSession";
 
 type Agent = Schemas["AgentResponse"];
 type Granted = Schemas["Permissions"];
-type Permission = Schemas["Permission"];
-
-/** The four applications, in the order CONTEXT.md lists them. */
-const applications = ["scratchpad", "knowledge", "tasks", "files", "bookmarks"] as const;
 
 const nothing: Granted = { scratchpad: "none", knowledge: "none", tasks: "none", files: "none", bookmarks: "none" };
 
@@ -192,7 +189,7 @@ function Grant({ onGrant }: { onGrant: (name: string, permissions: Granted) => P
         />
       </Field>
 
-      <Permissions permissions={permissions} onChange={setPermissions} />
+      <AgentPermissions permissions={permissions} onChange={setPermissions} />
 
       <div>
         <Button type="submit">
@@ -230,7 +227,7 @@ function Row({
         </p>
       ) : (
         <>
-          <Permissions permissions={agent.permissions} onChange={(next) => void onChange(next)} />
+          <AgentPermissions permissions={agent.permissions} onChange={(next) => void onChange(next)} />
 
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={() => void onReissue()}>
@@ -243,35 +240,5 @@ function Row({
         </>
       )}
     </li>
-  );
-}
-
-function Permissions({
-  permissions,
-  onChange,
-}: {
-  permissions: Granted;
-  onChange: (permissions: Granted) => void;
-}) {
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {applications.map((application) => (
-        <Field key={application} label={application}>
-          <select
-            name={application}
-            className={selectClass}
-            aria-label={application}
-            value={permissions[application]}
-            onChange={(event) =>
-              onChange({ ...permissions, [application]: event.target.value as Permission })
-            }
-          >
-            <option value="none">no access</option>
-            <option value="read">read</option>
-            <option value="read_write">read and write</option>
-          </select>
-        </Field>
-      ))}
-    </div>
   );
 }
