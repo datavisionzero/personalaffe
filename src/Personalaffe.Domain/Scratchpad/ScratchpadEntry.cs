@@ -83,6 +83,13 @@ public sealed class ScratchpadEntry
     /// <exception cref="Refusal"><c>validation</c>: nothing, or too much.</exception>
     public bool Rewrite(string? text, DateTimeOffset now)
     {
+        // A client changing only the pin sends back the stored representation.
+        // A trailing blank line in that representation has already been normalized.
+        if (string.Equals(Text, text, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
         var kept = Accepted(text);
 
         if (string.Equals(Text, kept, StringComparison.Ordinal))

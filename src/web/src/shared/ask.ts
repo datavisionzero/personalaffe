@@ -47,7 +47,7 @@ const asking = { at: "asking" } as const;
  * slow answer arriving after the walk would overwrite the right one.
  */
 export function useAsk<T>(
-  at: string,
+  at: string | null,
   ask: (signal: AbortSignal) => Promise<Answer<T>>,
   options?: {
     /** Milliseconds between questions; `false` asks once and never again. */
@@ -76,92 +76,76 @@ export function useAsk<T>(
   const every = options?.every ?? refreshEvery;
   const hold = options?.hold ?? false;
 
-  // What the timer calls. It is a ref rather than a dependency so that the
-  // interval below is not torn down and set up again on every render.
-  const quiet = useRef<() => void>(undefined);
+  const start = useRef<(poll?: boolean) => AbortController | undefined>(undefined);
 
-  const run = useCallback(
-    () => {
+  useEffect(() => {
+    if (at === null) return;
+    const address = at;
+    let active: AbortController | undefined;
+
+    function run(poll = false) {
+      // A slow read can finish across timer ticks. A refresh after a write
+      // must start a fresh read even if the previous one is still in flight.
+      if (poll && active && !active.signal.aborted) return;
+      active?.abort();
       const controller = new AbortController();
-      let live = true;
+      active = controller;
+
+      function failed(why: string) {
+        setUnanswered(true);
+        setState(current => current?.at === address && current.asked.at === "known"
+          ? current
+          : { at: address, asked: { at: "failed", why } });
+      }
 
       void (async () => {
         try {
           const { data, error, response } = await request(controller.signal);
-
-          if (!live) {
-            return;
-          }
-
+          if (controller.signal.aborted) return;
           if (data === undefined) {
-            setUnanswered(true);
-            setState((current) =>
-              // A refusal replaces an answer only where there was none to keep.
-              // A read that started working and stopped is worth saying beside
-              // what it last said, not instead of it — and `again` clears the
-              // answer first, so asking on purpose does replace it.
-              current === undefined || current.at !== at
-                ? { at, asked: { at: "failed", why: describe(error, response.status) } }
-                : current,
-            );
-            return;
+            failed(describe(error, response.status));
+          } else {
+            setUnanswered(false);
+            setState({ at: address, asked: { at: "known", value: data } });
           }
-
-          setUnanswered(false);
-          setState({ at, asked: { at: "known", value: data } });
         } catch {
-          // An aborted request is a screen that walked on, not a failure.
-          if (live && !controller.signal.aborted) {
-            setUnanswered(true);
-            setState((current) =>
-              current === undefined || current.at !== at
-                ? { at, asked: { at: "failed", why: "The instance did not answer." } }
-                : current,
-            );
-          }
+          if (!controller.signal.aborted) failed("The instance did not answer.");
+        } finally {
+          if (active === controller) active = undefined;
         }
       })();
+      return controller;
+    }
 
-      return () => {
-        live = false;
-        controller.abort();
-      };
-    },
-    // `request` is the stable handle of `useStable` and never changes, so
-    // listing it costs nothing; `at` is what actually decides when to ask
-    // again.
-    [at, request],
-  );
-
-  useEffect(() => run(), [run, round]);
+    start.current = run;
+    run();
+    return () => {
+      active?.abort();
+      start.current = undefined;
+    };
+  }, [at, request, round]);
 
   useEffect(() => {
-    quiet.current = run;
-  }, [run]);
-
-  useEffect(() => {
-    if (every === false || hold) {
+    if (at === null || every === false || hold) {
       return;
     }
 
     // A hidden tab asks nothing, and asks once the moment it is looked at
     // again. `document` is consulted on each tick rather than subscribed to
     // alone, because a tab can be hidden and shown between two of them.
+    let poll: AbortController | undefined;
     function onVisible() {
       if (document.visibilityState === "visible") {
-        quiet.current?.();
+        poll = start.current?.(true) ?? poll;
       }
     }
 
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        quiet.current?.();
-      }
-    }, every);
+    const timer = setInterval(onVisible, every);
 
     document.addEventListener("visibilitychange", onVisible);
 
     return () => {
+      poll?.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
@@ -176,8 +160,8 @@ export function useAsk<T>(
       setState(undefined);
       setRound((current) => current + 1);
     }, []),
-    refresh: run,
-    unanswered,
+    refresh: useCallback(() => { start.current?.(); }, []),
+    unanswered: state?.at === at && unanswered,
   };
 }
 

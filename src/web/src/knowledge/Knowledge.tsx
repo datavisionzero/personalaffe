@@ -116,9 +116,10 @@ function KnowledgePage({ collapsed, setCollapsed }: { collapsed: Set<string>; se
   const [why, setWhy] = useState<string>();
 
   const read = useRef<Page>(undefined);
-  const page = useAsk<Page>(
-    address,
+  const page = useAsk<{ page: Page; savedAtStart?: Page }>(
+    open ? address : null,
     async (signal) => {
+      const savedAtStart = manager.snapshot()[open ?? ""]?.saved;
       const answer = await api.GET("/api/knowledge/pages/{id}", {
         params: { path: { id: open ?? "" } },
         signal,
@@ -126,10 +127,9 @@ function KnowledgePage({ collapsed, setCollapsed }: { collapsed: Set<string>; se
 
       // A poll that began before the first keystroke must not change the
       // version against which that draft is written.
-      if (answer.data && currentDraft() && read.current) return { ...answer, data: read.current };
-      setWhy(answer.error ? refusal(answer.error, answer.response.status).code : undefined);
-
-      return answer;
+      const loaded = answer.data && currentDraft() && read.current ? read.current : answer.data;
+      if (!signal.aborted) setWhy(answer.error ? refusal(answer.error, answer.response.status).code : undefined);
+      return { ...answer, data: loaded && { page: loaded, savedAtStart } };
     },
     // Nothing is asked while there is unsaved work, and nothing at all is asked
     // when no page is open.
@@ -137,7 +137,11 @@ function KnowledgePage({ collapsed, setCollapsed }: { collapsed: Set<string>; se
   );
 
   const fetched = open !== undefined && page.asked.at === "known" ? page.asked.value : undefined;
-  const it = saved && (!fetched || saved.updated_at >= fetched.updated_at) ? saved : fetched;
+  // Pins can change without advancing the content version. At the same version,
+  // accept metadata from a read started after our last acknowledged write.
+  const it = saved && (!fetched || saved.updated_at > fetched.page.updated_at
+    || (saved.updated_at === fetched.page.updated_at && saved !== fetched.savedAtStart))
+    ? saved : fetched?.page;
   const backlinks = useAsk<Tree>(`backlinks:${open ?? ""}`, signal => open
     ? api.GET("/api/knowledge/pages/{id}/backlinks", { params: { path: { id: open } }, signal })
     : Promise.resolve({ data: { pages: [] }, response: new Response() }), { every: open ? undefined : false });
@@ -188,6 +192,8 @@ function KnowledgePage({ collapsed, setCollapsed }: { collapsed: Set<string>; se
       setWriting(false);
       tree.refresh();
       void navigate(`/knowledge/${answer.data.id}`);
+    } catch {
+      setWrote({ at: address, refused: "The instance did not answer." });
     } finally {
       setWorking(false);
     }
@@ -214,6 +220,8 @@ function KnowledgePage({ collapsed, setCollapsed }: { collapsed: Set<string>; se
       setDraft(undefined);
       tree.refresh();
       void navigate("/knowledge");
+    } catch {
+      setWrote({ at: address, refused: "The instance did not answer." });
     } finally {
       setWorking(false);
     }
@@ -249,6 +257,8 @@ function KnowledgePage({ collapsed, setCollapsed }: { collapsed: Set<string>; se
       if (answer.data) { read.current = answer.data; setSaved(answer.data); }
       page.refresh();
       tree.refresh();
+    } catch {
+      setWrote({ at: address, refused: "The instance did not answer." });
     } finally {
       setWorking(false);
     }
@@ -320,6 +330,7 @@ function KnowledgePage({ collapsed, setCollapsed }: { collapsed: Set<string>; se
 
         {!usable(query).length && <>
 
+        {tree.asked.at === "failed" && <Failed why={tree.asked.why} again={tree.again} />}
         {tree.asked.at === "asking" && <Busy title="Loading pages…" />}
 
         {tree.asked.at === "known" && pages.length === 0 && (
@@ -360,7 +371,7 @@ function KnowledgePage({ collapsed, setCollapsed }: { collapsed: Set<string>; se
           <Link to="/knowledge">Knowledge</Link>
           {ancestors(pages, open).map(p => <span key={p.id}> / <Link to={`/knowledge/${p.id}`}>{p.title}</Link></span>)}
         </nav>}
-        {open === undefined && (
+        {open === undefined && tree.asked.at === "known" && (
           <div className="grid gap-6">
             <h2 className="text-2xl font-semibold">Your knowledge</h2>
             {pages.length === 0 && <Empty title="Pick a page, or write one.">Create your first page using New page.</Empty>}
@@ -458,9 +469,8 @@ function KnowledgePage({ collapsed, setCollapsed }: { collapsed: Set<string>; se
         onWrite={(named) => void write(named)}
       />
 
-      {it !== undefined && (
+      {it !== undefined && history && (
         <TheHistory
-          open={history}
           page={it}
           working={working}
           refused={refused}
@@ -617,14 +627,12 @@ function WriteAPage({
  * version).
  */
 function TheHistory({
-  open,
   page,
   working,
   refused,
   onClose,
   onRecover,
 }: {
-  open: boolean;
   page: Page;
   working: boolean;
   refused: string | undefined;
@@ -665,21 +673,13 @@ function TheHistory({
   const items = history.asked.at === "known" ? history.asked.value.items : [];
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          setShowing(undefined);
-          setMarkdown(undefined);
-          onClose();
-        }
-      }}
-    >
+    <Dialog open onOpenChange={next => { if (!next) onClose(); }}>
       <DialogContent className="knowledge-controls sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Version history</DialogTitle>
         </DialogHeader>
 
+        {history.asked.at === "failed" && <Failed why={history.asked.why} again={history.again} />}
         {history.asked.at === "asking" && <Busy title="Loading history…" />}
 
         {history.asked.at === "known" && items.length === 0 && (

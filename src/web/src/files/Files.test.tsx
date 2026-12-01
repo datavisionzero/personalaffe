@@ -242,6 +242,23 @@ describe("Files", () => {
     expect(upload?.headers.get("Content-Type")).toBe("text/markdown");
   });
 
+  it("continues a batch when an upload loses its connection", async () => {
+    const { fetch, asked } = anInstance({
+      "GET /api/files": [holding(), holding([], [plan])],
+      "POST /api/files/content": { status: 201, body: plan },
+    });
+    filesAt("/files");
+    await screen.findByText("Nothing in this folder.");
+    fetch.mockRejectedValueOnce(new TypeError("Network error"));
+    await userEvent.upload(screen.getByLabelText("Files to upload"), [
+      new File(["x"], "first.txt"), new File(["y"], "plan.md"),
+    ]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("first.txt");
+    await screen.findByRole("button", { name: "plan.md" });
+    expect(screen.queryByText(/Uploading/)).not.toBeInTheDocument();
+    expect(asked.some(request => request.query.includes("name=plan.md"))).toBe(true);
+  });
+
   it("names the folder it is uploading into", async () => {
     const { asked } = anInstance({
       "GET /api/files": holding([], [], [reisen]),

@@ -102,8 +102,10 @@ export function Scratchpad() {
 
       // Cleared only once the instance has it. A box emptied optimistically is
       // a box that loses what somebody typed when the write is refused.
-      setText("");
+      setText(current => current === text ? "" : current);
       refresh();
+    } catch {
+      setRefused("The instance did not answer.");
     } finally {
       setWorking(undefined);
     }
@@ -124,6 +126,8 @@ export function Scratchpad() {
       if (answer.error) {
         setRefused(said(answer.error, answer.response.status));
       }
+    } catch {
+      setRefused("The instance did not answer.");
     } finally {
       refresh();
       setWorking(undefined);
@@ -142,6 +146,8 @@ export function Scratchpad() {
       if (answer.error) {
         setRefused(said(answer.error, answer.response.status));
       }
+    } catch {
+      setRefused("The instance did not answer.");
     } finally {
       setRemoving(undefined);
       refresh();
@@ -164,6 +170,8 @@ export function Scratchpad() {
       }
 
       setCleaning(answer.data);
+    } catch {
+      setRefused("The instance did not answer.");
     } finally {
       setWorking(undefined);
     }
@@ -184,6 +192,8 @@ export function Scratchpad() {
       }
 
       setCleaned(answer.data.removed);
+    } catch {
+      setRefused("The instance did not answer.");
     } finally {
       setCleaning(undefined);
       refresh();

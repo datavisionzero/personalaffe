@@ -1,6 +1,7 @@
 using System.Formats.Tar;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Personalaffe.Application.Ports;
 using Personalaffe.Domain.Files;
@@ -15,12 +16,10 @@ namespace Personalaffe.Api.Hosting;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Everything slow and fallible happens before anything is
-/// replaced.</strong> The archive is unpacked beside the storage root and every
+/// The archive is unpacked under the storage root and every
 /// part of it is weighed and hashed against the manifest; only then is the
 /// database loaded, in one transaction, and only then do two renames put the
-/// files in place. A restore that is going to fail fails while the instance is
-/// still exactly as it was.
+/// files in place. If installation fails, preserve the files for recovery.
 /// </para>
 /// <para>
 /// <strong>The manifest is what makes half a backup impossible to mistake for a
@@ -58,7 +57,7 @@ public static class Restore
 
     /// <summary>
     /// Puts a backup back and answers the process's exit code: 0 when the
-    /// instance is what the archive says, 1 when nothing was changed and the
+    /// instance is what the archive says, 1 when the restore failed and the
     /// reason is on standard error, 2 when the arguments or the environment
     /// were wrong.
     /// </summary>
@@ -140,6 +139,7 @@ public static class Restore
         var files = Path.Combine(root, StorageAddress.Files);
         var unpacked = Path.Combine(root, $"restoring-{Guid.NewGuid():n}");
         var replaced = Path.Combine(root, $"replaced-{Guid.NewGuid():n}");
+        var installing = false;
 
         try
         {
@@ -151,7 +151,9 @@ public static class Restore
                 return 1;
             }
 
-            var found = await WhatIsHereAsync(services, files, cancellationToken);
+            var migrator = services.GetRequiredService<SchemaMigrator>();
+            var targetSchema = await migrator.SchemaAsync(cancellationToken);
+            var found = await WhatIsHereAsync(services, files, targetSchema, cancellationToken);
 
             if (found is not null && !anyway)
             {
@@ -165,19 +167,33 @@ public static class Restore
             // now rather than a storage root full of files and no database.
             var tool = await services.GetRequiredService<IDatabaseRestore>().ToolAsync(cancellationToken);
 
-            Directory.CreateDirectory(unpacked);
+            if (OperatingSystem.IsWindows())
+            {
+                Directory.CreateDirectory(unpacked);
+            }
+            else
+            {
+                Directory.CreateDirectory(unpacked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
 
-            var description = await UnpackAsync(archive, unpacked, cancellationToken);
+            var parts = new HashSet<string>(StringComparer.Ordinal);
+            var description = await UnpackAsync(archive, unpacked, parts, cancellationToken);
 
-            Check(description, unpacked, services.GetRequiredService<SchemaMigrator>().Known);
+            Check(description, unpacked, parts, migrator.Known);
+            if (targetSchema.Except(description.Schema, StringComparer.Ordinal).Any())
+            {
+                await stderr.WriteLineAsync(
+                    "The target database has migrations absent from this backup. Restore into an empty "
+                    + "database and file volume so newer objects cannot survive the restore. Nothing was changed.");
+                return 1;
+            }
 
             // The database first, because psql does it in one transaction and
             // is therefore the half that is all or nothing. The files second,
             // because two renames are as close to instant as this gets.
-            await using (var dump = File.OpenRead(Path.Combine(unpacked, Backup.Dump)))
-            {
-                await services.GetRequiredService<IDatabaseRestore>().LoadAsync(dump, cancellationToken);
-            }
+            installing = true;
+            await services.GetRequiredService<IDatabaseRestore>()
+                .LoadAsync(Path.Combine(unpacked, Backup.Dump), cancellationToken);
 
             if (Directory.Exists(files))
             {
@@ -198,6 +214,7 @@ public static class Restore
 
             await SignEveryBrowserOutAsync(services, clock, cancellationToken);
             await LetGoOfThePauseAsync(services, clock, cancellationToken);
+            installing = false;
 
             await stderr.WriteLineAsync($"""
                 This instance is now what that backup says it is.
@@ -228,8 +245,17 @@ public static class Restore
         }
         finally
         {
-            Discard(unpacked);
-            Discard(replaced);
+            if (installing)
+            {
+                await stderr.WriteLineAsync(
+                    $"Restore interrupted during installation. Keep the instance stopped. "
+                    + $"Staging directory: {unpacked}. Previous files, if moved: {replaced}.");
+            }
+            else
+            {
+                Discard(unpacked);
+                Discard(replaced);
+            }
         }
     }
 
@@ -238,7 +264,7 @@ public static class Restore
     /// recognise it — or nothing, which is what an empty instance answers.
     /// </summary>
     private static async Task<string?> WhatIsHereAsync(
-        IServiceProvider services, string files, CancellationToken cancellationToken)
+        IServiceProvider services, string files, IReadOnlyList<string> migrated, CancellationToken cancellationToken)
     {
         var stored = Directory.Exists(files)
             ? Directory.EnumerateFiles(files, "*", SearchOption.AllDirectories).Count()
@@ -247,8 +273,6 @@ public static class Restore
         // Asked of the migrations history rather than of a table: a database
         // nothing has ever migrated has no tables to ask, and that is an empty
         // instance rather than an error.
-        var migrated = await services.GetRequiredService<SchemaMigrator>().SchemaAsync(cancellationToken);
-
         var owned = migrated.Count > 0
                     && await services.GetRequiredService<IOwners>().ExistsAsync(cancellationToken);
 
@@ -262,7 +286,7 @@ public static class Restore
     }
 
     private static async Task<Description> UnpackAsync(
-        Func<Stream> archive, string into, CancellationToken cancellationToken)
+        Func<Stream> archive, string into, HashSet<string> parts, CancellationToken cancellationToken)
     {
         Description? description = null;
 
@@ -284,8 +308,18 @@ public static class Restore
                         + "personalaffe wrote. Nothing was changed.");
                 }
 
+                var name = entry.Name;
+                if (description is not null
+                    || entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile)
+                    || Path.GetRelativePath(into, where).Replace(Path.DirectorySeparatorChar, '/') != name
+                    || (name != Backup.Dump && name != Backup.Manifest
+                        && !name.StartsWith(StorageAddress.Files + "/", StringComparison.Ordinal)))
+                {
+                    throw new InvalidDataException($"Unexpected archive entry `{name}`. Nothing was changed.");
+                }
+
                 Directory.CreateDirectory(Path.GetDirectoryName(where)!);
-                await entry.ExtractToFileAsync(where, overwrite: true, cancellationToken);
+                await entry.ExtractToFileAsync(where, overwrite: false, cancellationToken);
 
                 if (entry.Name == Backup.Manifest)
                 {
@@ -293,6 +327,10 @@ public static class Restore
 
                     description = await JsonSerializer.DeserializeAsync<Description>(
                         manifest, ManifestFormat, cancellationToken);
+                }
+                else
+                {
+                    parts.Add(name);
                 }
             }
         }
@@ -308,7 +346,7 @@ public static class Restore
     /// how a damaged archive, a truncated one, and a dump that arrived without
     /// its volume are told from a good one.
     /// </summary>
-    private static void Check(Description description, string unpacked, IReadOnlyList<string> known)
+    private static void Check(Description description, string unpacked, HashSet<string> parts, IReadOnlyList<string> known)
     {
         var newer = SchemaVersions.NotKnownHere(description.Schema, known);
 
@@ -317,17 +355,21 @@ public static class Restore
             throw new SchemaIsNewerException(newer);
         }
 
+        if (description.Database?.Path != Backup.Dump || description.Files is null)
+        {
+            throw new InvalidDataException("The manifest must describe database.sql and the stored files.");
+        }
+
         foreach (var part in description.Files.Prepend(description.Database))
         {
-            var where = Path.Combine(unpacked, part.Path.Replace('/', Path.DirectorySeparatorChar));
-
-            if (!File.Exists(where))
+            if (part is null || !parts.Remove(part.Path))
             {
                 throw new InvalidOperationException(
-                    $"That archive's manifest names `{part.Path}` and the archive does not carry it. "
+                    $"That archive's manifest names `{part?.Path}` without a matching archive entry. "
                     + "Half a backup is not a backup. Nothing was changed.");
             }
 
+            var where = Path.Combine(unpacked, part.Path);
             var found = new FileInfo(where).Length;
 
             if (found != part.Bytes)
@@ -347,18 +389,22 @@ public static class Restore
                     + "damaged. Nothing was changed.");
             }
         }
+
+        if (parts.Count > 0)
+        {
+            throw new InvalidDataException("The archive contains files missing from its manifest. Nothing was changed.");
+        }
     }
 
     private static async Task SignEveryBrowserOutAsync(
         IServiceProvider services, TimeProvider clock, CancellationToken cancellationToken)
     {
-        if (await services.GetRequiredService<IOwners>().FindAsync(cancellationToken) is not { } owner)
-        {
-            return;
-        }
-
-        await services.GetRequiredService<IBrowserSessions>()
-            .RevokeAllAsync(owner.Id, except: null, clock.GetUtcNow(), cancellationToken);
+        // The restored schema may predate columns on today's owner and session
+        // models. Revoke in place using only the column present since v1.
+        var now = clock.GetUtcNow();
+        await services.GetRequiredService<PersonalaffeDbContext>().BrowserSessions
+            .Where(session => session.RevokedAt == null)
+            .ExecuteUpdateAsync(update => update.SetProperty(session => session.RevokedAt, now), cancellationToken);
     }
 
     /// <summary>

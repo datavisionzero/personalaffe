@@ -81,9 +81,25 @@ public sealed class DownloadAFile(
     {
         await reaching.ToReadAsync(WorkspaceApplication.Files, cancellationToken);
 
-        var file = await TheFiles.FileAsync(files, retention, id, cancellationToken);
+        var file = TheFiles.Live(await files.ReadFileEvenDeletedAsync(id, cancellationToken), id, retention);
+        while (true)
+        {
+            var content = await bytes.TryOpenAsync(file.BytesId, cancellationToken);
+            if (content is not null)
+            {
+                return new TheDownload(TheFile.Of(file), content);
+            }
 
-        return new TheDownload(TheFile.Of(file), await bytes.OpenAsync(file.Id, cancellationToken));
+            // A replacement may have committed and removed the old object
+            // between the metadata read and the open.
+            var latest = TheFiles.Live(await files.ReadFileEvenDeletedAsync(id, cancellationToken), id, retention);
+            if (latest.BytesId == file.BytesId)
+            {
+                throw new Refusal(RefusalCode.Internal, $"The bytes for file {id} are missing from the storage volume.");
+            }
+
+            file = latest;
+        }
     }
 }
 
@@ -129,25 +145,29 @@ public sealed class UploadAFile(
 
         var now = clock.GetUtcNow();
         var id = Guid.CreateVersion7(now);
-        var arrived = await ReceiveAsync(content, id, roomFreedBy: 0, cancellationToken);
 
-        var file = StoredFile.Stored(id, accepted, folder, arrived.Size, mediaType, now);
-
-        try
+        return await files.DuringUploadAsync(async () =>
         {
+            var arrived = await ReceiveAsync(content, id, roomFreedBy: 0, cancellationToken);
+            try
+            {
+                // The destination may have moved, disappeared, or acquired a
+                // namesake while the body was arriving. The tree lock now holds.
+                await TheFiles.RoomAtAsync(files, retention, folder, depthBelow: 0, cancellationToken);
+                await TheFiles.NameIsFreeAsync(files, folder, accepted, itself: null, cancellationToken);
+            }
+            catch (Refusal)
+            {
+                await bytes.RemoveAsync(id, CancellationToken.None);
+                throw;
+            }
+
+            var file = StoredFile.Stored(id, accepted, folder, arrived.Size, mediaType, now);
+            // A lost database reply can mean the commit succeeded. Only the tidy-up,
+            // after checking the stored references, can safely reclaim these bytes.
             await files.AddAsync(file, cancellationToken);
-        }
-        catch
-        {
-            // The row did not land, so nothing points at these bytes. The
-            // tidy-up would take them within the hour; taking them now is what
-            // keeps a client retrying a failing upload from filling the volume
-            // with copies of it.
-            await bytes.RemoveAsync(id, CancellationToken.None);
-            throw;
-        }
-
-        return TheFile.Of(file);
+            return TheFile.Of(file);
+        }, cancellationToken);
     }
 
     /// <summary>
@@ -175,22 +195,37 @@ public sealed class UploadAFile(
 
         var cap = Math.Min(storage.MaxFileBytes, room);
 
+        BytesArrived arrived;
         try
         {
-            return await bytes.ReceiveAsync(content, id, cap, cancellationToken);
+            arrived = await bytes.ReceiveAsync(content, id, cap, cancellationToken);
         }
         catch (Refusal refusal) when (refusal.Code == RefusalCode.TooLarge && cap < storage.MaxFileBytes)
         {
             // It was not the per-file limit that stopped it, it was the room
             // left. Two codes because the caller's move differs: send something
             // smaller, or delete something.
-            throw Refusal.OutOfSpace(
-                $"This file does not fit in what is left of this instance's {storage.DescribedMaxTotal()}. "
-                + "Delete something, and empty the Trash if what you deleted is still in it.",
-                storage.MaxTotalBytes,
-                used);
+            throw NoRoom(used);
         }
+
+        // Other uploads can use the same free space while the body arrives.
+        // Hold the quota check and the row write together for the commit.
+        await files.LockTreeAsync(cancellationToken);
+        used = await files.StoredBytesAsync(cancellationToken) - roomFreedBy;
+        if (arrived.Size > storage.MaxTotalBytes - used)
+        {
+            await bytes.RemoveAsync(arrived.Id, CancellationToken.None);
+            throw NoRoom(used);
+        }
+
+        return arrived;
     }
+
+    private Refusal NoRoom(long used) => Refusal.OutOfSpace(
+        $"This file does not fit in what is left of this instance's {storage.DescribedMaxTotal()}. "
+        + "Delete something, and empty the Trash if what you deleted is still in it.",
+        storage.MaxTotalBytes,
+        used);
 }
 
 /// <summary>
@@ -206,6 +241,7 @@ public sealed class UploadAFile(
 public sealed class ReplaceTheBytes(
     ReachingAnApplication reaching,
     IStoredFiles files,
+    IFileBytes bytes,
     RetentionSettings retention,
     UploadAFile upload,
     TimeProvider clock)
@@ -217,28 +253,27 @@ public sealed class ReplaceTheBytes(
 
         var file = await TheFiles.FileAsync(files, retention, id, cancellationToken);
 
-        RequireCurrent(file.Version, held);
+        MoveOrRenameAFile.Current(file.Version, held, "The file");
 
-        // The new bytes go to the same address, which is the id: the move at the
-        // end of `ReceiveAsync` replaces the old file in one step. There is no
-        // moment at which the address holds half of either.
-        var arrived = await upload.ReceiveAsync(content, id, roomFreedBy: file.Size, cancellationToken);
-
-        file.Replace(arrived.Size, mediaType, clock.GetUtcNow());
-
-        await files.SaveAsync("The file", cancellationToken);
-
-        return TheFile.Of(file);
-    }
-
-    private static void RequireCurrent(ContentVersion current, ContentVersion held)
-    {
-        if (!current.Matches(held))
+        var previous = file.BytesId;
+        var replacement = Guid.NewGuid();
+        try
         {
-            throw Refusal.Stale(
-                "The file has changed since it was read. Read it again: the write you sent would have "
-                + "replaced somebody else's newer one.",
-                current);
+            await files.DuringUploadAsync(async () =>
+            {
+                var arrived = await upload.ReceiveAsync(content, replacement, roomFreedBy: file.Size, cancellationToken);
+                file.Replace(arrived.Id, arrived.Size, mediaType, clock.GetUtcNow());
+                await files.SaveAsync("The file", cancellationToken);
+                return file;
+            }, cancellationToken);
         }
+        catch (Refusal refusal) when (refusal.Code == RefusalCode.Stale)
+        {
+            await bytes.RemoveAsync(replacement, CancellationToken.None);
+            throw;
+        }
+
+        await bytes.RemoveAsync(previous, CancellationToken.None);
+        return TheFile.Of(file);
     }
 }

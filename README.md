@@ -366,7 +366,8 @@ scripts/rehearse-a-restore.sh             # destroys the volumes it uses, twice
 And one rehearses the other thing that happens to an instance with everything in
 it — a life put into an earlier build, upgraded while a second container starts
 beside it, read back out, and then the whole way back from an upgrade that went
-wrong: the pre-upgrade backup put back, and the page written after it gone:
+wrong. The pre-upgrade backup is restored into fresh volumes and the upgraded
+project retains the page written after the backup.
 
 ```sh
 scripts/rehearse-an-upgrade.sh            # builds two earlier builds out of the history
@@ -442,8 +443,9 @@ nothing more.
   apply themselves on start, only ever forward; two containers starting at once
   take an advisory lock rather than migrating against each other; and a build
   put in front of a schema a newer one wrote refuses to serve and names what it
-  does not know. Rolling back is `scripts/restore.sh` with the earlier image
-  named. All of it is walked rather than asserted, by
+  does not know. To roll back, restore the pre-upgrade backup into a fresh
+  Compose project and start it with the earlier image. The upgraded volumes
+  retain any later writes. The procedure is exercised by
   `scripts/rehearse-an-upgrade.sh`, which builds an earlier build out of this
   repository's history — and CI runs that nightly and on demand too.
 

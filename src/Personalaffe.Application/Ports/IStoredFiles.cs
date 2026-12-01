@@ -11,6 +11,12 @@ namespace Personalaffe.Application.Ports;
 public sealed record TheContents(
     IReadOnlyList<Folder> Chain, IReadOnlyList<Folder> Folders, IReadOnlyList<StoredFile> Files);
 
+/// <summary>One change to the shared file and folder namespace. Disposal rolls back unfinished work.</summary>
+public interface IFileTreeChange : IAsyncDisposable
+{
+    Task CommitAsync(CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Where the Files application's metadata is kept: the two tables and the tree
 /// they make (<see cref="StoredFile"/>, <see cref="Folder"/>).
@@ -30,6 +36,12 @@ public sealed record TheContents(
 /// </remarks>
 public interface IStoredFiles
 {
+    /// <summary>Keeps orphan collection outside the interval between writing bytes and committing their row.</summary>
+    Task<T> DuringUploadAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken);
+
+    /// <summary>Holds off uploads until the sweep finishes checking and removing unreferenced bytes.</summary>
+    Task<T> DuringTidyAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken);
+
     /// <summary>
     /// What is in <paramref name="folder"/> — the root where that is nothing —
     /// and the chain from the root down to it.
@@ -41,8 +53,8 @@ public interface IStoredFiles
     /// </remarks>
     Task<TheContents> ReadAsync(Guid? folder, CancellationToken cancellationToken);
 
-    /// <summary>One file, or nothing at that id. Deleted ones are not found.</summary>
-    Task<StoredFile?> FindFileAsync(Guid id, CancellationToken cancellationToken);
+    /// <summary>A fresh metadata snapshot for a download. Includes deleted files.</summary>
+    Task<StoredFile?> ReadFileEvenDeletedAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>One folder, or nothing at that id. Deleted ones are not found.</summary>
     Task<Folder?> FindFolderAsync(Guid id, CancellationToken cancellationToken);
@@ -67,6 +79,12 @@ public interface IStoredFiles
     /// could not restore what they deleted.
     /// </remarks>
     Task<long> StoredBytesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Begins a transaction and serializes changes to names and ancestry before reading the tree.</summary>
+    Task<IFileTreeChange> BeginTreeChangeAsync(CancellationToken cancellationToken);
+
+    /// <summary>Acquires the same lock for an upload that already has a transaction.</summary>
+    Task LockTreeAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// Whether something in <paramref name="folder"/> is already called
@@ -99,7 +117,7 @@ public interface IStoredFiles
     Task<IReadOnlyList<Folder>> SubtreeAsync(Guid folder, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Every file id this application still has, the Trash included.
+    /// Every byte object this application still references, the Trash included.
     /// </summary>
     /// <remarks>
     /// What the tidy-up compares the volume against. Deleted rows are in it:

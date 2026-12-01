@@ -64,6 +64,31 @@ internal sealed class AFileArea : IAsyncDisposable
     /// <summary>The storage root, so that a test can look at the volume itself.</summary>
     public string Root { get; }
 
+    /// <summary>Starts two requests and releases them once both need to write the tree.</summary>
+    public async Task<TheAnswer[]> CompeteAsync(
+        Func<Task<TheAnswer>> one, Func<Task<TheAnswer>> other, CancellationToken cancellationToken)
+    {
+        await using var context = AnInstance.ContextFor(Instance.ConnectionString);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlRawAsync("LOCK TABLE files, folders IN SHARE MODE", cancellationToken);
+        var first = one();
+        var second = other();
+
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        waiting.CancelAfter(TimeSpan.FromSeconds(15));
+        while (await context.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(DISTINCT pid)::int AS "Value" FROM pg_locks
+            WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            AND relation IN ('files'::regclass, 'folders'::regclass) AND NOT granted
+            """).SingleAsync(waiting.Token) < 2)
+        {
+            await Task.Delay(20, waiting.Token);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return await Task.WhenAll(first, second);
+    }
+
     public static async Task<AFileArea> StartedAsync(
         PostgresFixture postgres,
         CancellationToken cancellationToken,

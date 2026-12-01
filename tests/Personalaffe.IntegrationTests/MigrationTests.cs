@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using Personalaffe.Domain;
+using Personalaffe.Domain.Files;
 using Personalaffe.Domain.Knowledge;
 using Personalaffe.Domain.Scratchpad;
 using Personalaffe.Infrastructure.Persistence;
@@ -142,11 +143,13 @@ public sealed class MigrationTests(PostgresFixture postgres)
 
         var entry = ScratchpadEntry.Capture("Ünïcödé, and\ntwo lines.", pinned: true, written);
         var page = Page.Written("What I know", parent: null, "# First\n\nThe first version.", written);
+        var file = StoredFile.Stored(Guid.NewGuid(), "notes.txt", null, 12, "text/plain", written);
         var owner = Owner.Claim("owner@example.com", "$argon2id$an-existing-hash", written);
         var (session, _) = BrowserSession.Begin(owner.Id, "an existing browser", written);
         var (agent, agentSecret) = AgentAccess.Grant("existing CLI", Permissions.Full, written);
         context.ScratchpadEntries.Add(entry);
         context.Pages.Add(page);
+        context.Files.Add(file);
         context.Owners.Add(owner);
         context.BrowserSessions.Add(session);
         context.AgentAccess.Add(agent);
@@ -175,6 +178,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
         // Read through a context of its own, so that what is asserted came out
         // of the database rather than out of the one that put it there.
         await using var afterwards = AnInstance.ContextFor(connectionString);
+        Assert.Equal(file.Id, (await afterwards.Files.SingleAsync(TestContext.Current.CancellationToken)).BytesId);
 
         Assert.Equal(
             "Ünïcödé, and\ntwo lines.",

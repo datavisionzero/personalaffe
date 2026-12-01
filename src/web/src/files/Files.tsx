@@ -39,7 +39,7 @@ import { Busy, Denied, Disabled, Empty, Failed } from "@/shell/States";
 type Listing = Schemas["FilesResponse"];
 
 /** What an upload in flight looks like on the screen. */
-type Arriving = { name: string; refused?: string };
+type Arriving = { id: number; name: string };
 
 /**
  * Files: a folder you can walk, a table to select from, and actions for the
@@ -69,6 +69,7 @@ export function Files() {
   // own answer the same way and for the same reason.
   const [wrote, setWrote] = useState<{ at: string; refused?: string; said?: string }>();
   const [working, setWorking] = useState<string>();
+  const nextUpload = useRef(0);
   const [arriving, setArriving] = useState<Arriving[]>([]);
   const [over, setOver] = useState(false);
   const [making, setMaking] = useState(false);
@@ -116,32 +117,33 @@ export function Files() {
     // Each file is its own request and its own refusal: one that is too large
     // must not take the others down with it.
     for (const file of Array.from(chosen)) {
-      setArriving((all) => [...all, { name: file.name }]);
+      const id = nextUpload.current++;
+      setArriving((all) => [...all, { id, name: file.name }]);
+      let message: string | undefined;
+      try {
+        const answer = await api.POST("/api/files/content", {
+          params: {
+            query: folder === undefined ? { name: file.name } : { name: file.name, folder },
+          },
+          body: file as unknown as string,
+          bodySerializer: (body: unknown) => body as BodyInit,
+          headers: { "Content-Type": file.type || "application/octet-stream" },
+        });
+        if (answer.error) message = refusal(answer.error, answer.response.status).message;
+      } catch {
+        message = "The instance did not answer.";
+      } finally {
+        setArriving((all) => all.filter((one) => one.id !== id));
+      }
 
-      const answer = await api.POST("/api/files/content", {
-        params: {
-          query: folder === undefined ? { name: file.name } : { name: file.name, folder },
-        },
-        // The body is the file. `bodySerializer` is what keeps the client from
-        // turning it into JSON on the way out.
-        body: file as unknown as string,
-        bodySerializer: (body: unknown) => body as BodyInit,
-        headers: { "Content-Type": file.type === "" ? "application/octet-stream" : file.type },
-      });
-
-      setArriving((all) => all.filter((one) => one.name !== file.name));
-
-      if (answer.error) {
-        const { message } = refusal(answer.error, answer.response.status);
-
-        // Each upload's own refusal, kept beside the others: one file that is
-        // too large must not take the rest of a drop down with it.
+      if (message) {
+        const reason = `${file.name}: ${message}`;
         setWrote((before) => ({
           at: address,
           refused:
             before?.at === address && before.refused !== undefined
-              ? `${before.refused} ${message}`
-              : message,
+              ? `${before.refused} ${reason}`
+              : reason,
         }));
       }
     }
@@ -165,6 +167,8 @@ export function Files() {
 
       setMaking(false);
       refresh();
+    } catch {
+      setRefused("The instance did not answer.");
     } finally {
       setWorking(undefined);
     }
@@ -200,6 +204,8 @@ export function Files() {
 
       setPanel(undefined);
       refresh();
+    } catch {
+      setRefused("The instance did not answer.");
     } finally {
       setWorking(undefined);
     }
@@ -239,6 +245,8 @@ export function Files() {
           ? `${thing.it.name} and everything in it are in the Trash.`
           : `${thing.it.name} is in the Trash.`,
       );
+    } catch {
+      setRefused("The instance did not answer.");
     } finally {
       refresh();
       setWorking(undefined);
@@ -349,7 +357,7 @@ export function Files() {
       )}
 
       {arriving.map((one) => (
-        <p key={one.name} role="status" className="text-muted-foreground text-xs">
+        <p key={one.id} role="status" className="text-muted-foreground text-xs">
           Uploading {one.name}…
         </p>
       ))}

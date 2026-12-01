@@ -112,6 +112,32 @@ public sealed class RestoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Every_restored_file_must_be_accounted_for_in_the_manifest()
+    {
+        await using var taken = await ARestore.OfABackupAsync(postgres);
+        var archive = taken.WithManifest(manifest => manifest["files"]!.AsArray().Clear());
+
+        var (code, said) = await taken.PutBackAsync(archive);
+        Assert.Equal(1, code);
+        Assert.Contains("missing from its manifest", said, StringComparison.Ordinal);
+        Assert.Null(taken.Loaded);
+    }
+
+    [Fact]
+    public async Task A_failed_file_installation_preserves_the_verified_files_for_recovery()
+    {
+        await using var taken = await ARestore.OfABackupAsync(postgres);
+        await File.WriteAllTextAsync(Path.Combine(taken.Root, "files"), "occupied", Token);
+
+        var (code, said) = await taken.PutBackAsync();
+        Assert.Equal(1, code);
+        Assert.NotNull(taken.Loaded);
+        Assert.Contains("Keep the instance stopped", said, StringComparison.Ordinal);
+        var staging = Assert.Single(Directory.EnumerateDirectories(taken.Root, "restoring-*"));
+        Assert.Equal(taken.Content, await File.ReadAllBytesAsync(Path.Combine(staging, taken.StoredIn), Token));
+    }
+
+    [Fact]
     public async Task An_archive_whose_bytes_have_rotted_is_refused_by_its_checksum()
     {
         await using var taken = await ARestore.OfABackupAsync(postgres);
@@ -125,12 +151,23 @@ public sealed class RestoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_newer_target_schema_requires_a_fresh_database()
+    {
+        await using var taken = await ARestore.OfABackupAsync(postgres);
+        var archive = taken.WithManifest(manifest => manifest["schema"]!.AsArray().RemoveAt(0));
+        var (code, said) = await taken.PutBackAsync(archive, anyway: true);
+        Assert.Equal(1, code);
+        Assert.Contains("target database has migrations absent", said, StringComparison.Ordinal);
+        Assert.Null(taken.Loaded);
+    }
+
+    [Fact]
     public async Task A_backup_from_a_newer_build_is_refused_the_way_a_newer_database_is()
     {
         await using var taken = await ARestore.OfABackupAsync(postgres);
 
         var (code, said) = await taken.PutBackAsync(
-            taken.Claiming(schema => schema.Add("20990101000000_TheSchemaOfSomeLaterEpic")));
+            taken.WithManifest(manifest => manifest["schema"]!.AsArray().Add("20990101000000_TheSchemaOfSomeLaterEpic")));
 
         Assert.Equal(1, code);
         Assert.Contains("migrated by a newer personalaffe", said, StringComparison.Ordinal);
@@ -294,13 +331,13 @@ public sealed class RestoreTests(PostgresFixture postgres)
             Rewritten(entry, keep: true, replacement: null, renamed);
 
         /// <summary>The same archive, with a manifest that says something else.</summary>
-        public byte[] Claiming(Action<JsonArray> schema)
+        public byte[] WithManifest(Action<JsonNode> edit)
         {
             var entries = Entries(_archive).ToList();
             var manifest = entries.FindIndex(entry => entry.Name == Backup.Manifest);
             var document = JsonNode.Parse(Encoding.UTF8.GetString(entries[manifest].Content))!;
 
-            schema(document["schema"]!.AsArray());
+            edit(document);
 
             entries[manifest] = (Backup.Manifest, Encoding.UTF8.GetBytes(document.ToJsonString()));
 
@@ -452,11 +489,9 @@ public sealed class RestoreTests(PostgresFixture postgres)
             public Task<string> ToolAsync(CancellationToken cancellationToken) =>
                 Task.FromResult("a substituted psql");
 
-            public async Task LoadAsync(Stream dump, CancellationToken cancellationToken)
+            public async Task LoadAsync(string dump, CancellationToken cancellationToken)
             {
-                using var reading = new StreamReader(dump);
-
-                Loaded = await reading.ReadToEndAsync(cancellationToken);
+                Loaded = await File.ReadAllTextAsync(dump, cancellationToken);
             }
         }
 

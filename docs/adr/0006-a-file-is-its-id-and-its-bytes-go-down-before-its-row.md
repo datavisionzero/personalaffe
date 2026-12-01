@@ -32,8 +32,11 @@ plan item, settled by there being nothing to settle.
 
 ## A name never reaches the filesystem
 
-Bytes live at `files/ab/cd/<id>`, derived from the file's id and from nothing
-else (`Domain/Files/StorageAddress.cs`). Two levels of hexadecimal fan-out,
+Bytes live at `files/ab/cd/<bytes_id>`. The first upload uses the file's id
+as its byte id. A replacement gets a fresh byte id, and the guarded update of
+the file row selects it together with its size and media type. A rejected
+update leaves the previous bytes reachable. The public file id stays the same.
+Two levels of hexadecimal fan-out,
 because one directory holding every file an instance has ever stored gets slower
 to list every year, and listing it is what the tidy-up does.
 
@@ -63,6 +66,11 @@ appends "(2)" has made a decision the owner would have made differently, and the
 same call takes the name to put something back under, so nobody is stuck with
 something they cannot get out of the Trash.
 
+Creates, moves, deletions and restores lock the file and folder tables before
+checking names or walking the tree. Uploads recheck their destination and name
+under that lock once the body has arrived. Restoring a child also checks the
+names of any ancestors it will bring back.
+
 ## The bytes go down before the row
 
 Storing a file is two writes to two stores, and one of them can succeed while
@@ -87,6 +95,13 @@ An upload lands in `incoming/` and is **moved** into place, so the move is what
 makes "the bytes are there" a moment rather than an interval: an upload killed
 while it was still arriving leaves a `.part`, never a short file at the address
 a row is about to point at.
+
+Uploads hold a shared database advisory lock from receipt through commit. The
+orphan sweep holds the exclusive lock while reading the referenced byte ids
+and checking the volume. Replacements remove the old byte object after commit.
+If the database reply is lost, the sweep uses the committed row to decide
+which object to keep. Existing rows acquire their original id as `bytes_id`
+during migration and their bytes stay in place.
 
 Removing works the same way round, for the same reason: every purge, every empty
 and every permanent removal deletes the rows, commits, and then deletes the
@@ -139,8 +154,9 @@ whole number of days.
 
 Both are counted **against the bytes that actually arrive**, never against a
 declared `Content-Length` — which a caller writes and nothing checks — and the
-stream is cut off at whichever limit is nearer, so a body that claims nothing
-cannot fill the volume.
+stream is cut off at whichever limit is nearer. After receipt, each upload
+checks the total again under a database table lock held through commit. Two
+uploads can stream at the same time and only claim the space that still fits.
 
 They are two refusal codes and not one. `too-large` (413) means send something
 smaller; `out-of-space` (507) means delete something. The script's branch is the

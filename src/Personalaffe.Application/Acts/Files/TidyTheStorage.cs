@@ -42,13 +42,10 @@ public sealed class TidyTheStorage(IStoredFiles files, IFileBytes bytes)
     /// <summary>How recently a file must have been written to be left alone.</summary>
     public static readonly TimeSpan Margin = TimeSpan.FromHours(1);
 
-    public async Task<int> ExecuteAsync(DateTimeOffset olderThan, CancellationToken cancellationToken)
-    {
-        // The rows are read first, so that anything stored between this read and
-        // the walk of the volume looks like an orphan and is saved by the margin
-        // rather than by luck.
-        var stored = await files.StoredIdsAsync(cancellationToken);
-
-        return await bytes.TidyAsync(stored, olderThan, cancellationToken);
-    }
+    public Task<int> ExecuteAsync(DateTimeOffset olderThan, CancellationToken cancellationToken) =>
+        files.DuringTidyAsync(async () =>
+        {
+            var stored = await files.StoredIdsAsync(cancellationToken);
+            return await bytes.TidyAsync(stored, olderThan, cancellationToken);
+        }, cancellationToken);
 }

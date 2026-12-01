@@ -161,28 +161,14 @@ docker compose pull
 docker compose up -d --wait
 ```
 
-Migrations apply themselves on start and **only ever forward**. There is no
-downgrade: the way back from an upgrade is the backup taken before it, put back
-with `restore.sh` — which is attached to the release for this — and the earlier
-image named:
+Migrations apply on startup and only move forward. To roll back, stop the
+upgraded project, load the pre-upgrade backup into a fresh Compose project's
+database and file volumes, then start the earlier image there. The upgraded
+project retains writes made after the backup. A restore signs every browser
+out, including yours.
 
-```sh
-curl -LO "https://github.com/datavisionzero/personalaffe/releases/download/v$version/restore.sh"
-chmod +x restore.sh
-
-# beside your docker-compose.yml and .env, with the earlier version in .env
-./restore.sh personalaffe-2026-09-17.tar --over-a-populated-instance
-```
-
-It stops the instance, puts the archive back in a one-off container beside it,
-and starts it again — and it changes nothing at all unless the archive is
-complete, every checksum matches and its schema is one that build knows.
-**A restore signs every browser out**, including yours.
-[`docs/operations.md`](operations.md#backing-it-up) has the backup, what is in
-it, what the pause costs, and the restore in full.
-
-An instance started against a schema a newer build wrote refuses to serve and
-says what it does not know, rather than guessing at it.
+Use your downloaded `docker-compose.yml` in place of
+`deploy/docker-compose.yml` in the [rollback instructions](operations.md#when-the-upgrade-is-the-thing-that-went-wrong).
 
 ## What it is, and what it is not
 

@@ -13,6 +13,7 @@ func TestAMistakeInTheArgumentsIsExitTwoAndNotABug(t *testing.T) {
 		{"nonsense"},
 		{"version", "extra"},
 		{"--nonsense"},
+		{"--nonsense=true", "bookmarks", "duplicates"},
 		{"--url"},
 	} {
 		got := run(t, environment(t, nil), args...)

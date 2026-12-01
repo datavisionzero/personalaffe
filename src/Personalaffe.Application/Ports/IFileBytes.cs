@@ -35,8 +35,7 @@ public interface IFileBytes
     /// </summary>
     /// <param name="content">The request's body, read once and not rewound.</param>
     /// <param name="id">
-    /// The id the bytes are stored under, which becomes the file's. It is made
-    /// by the caller because the address is the id and the bytes go first.
+    /// The unique id the bytes are stored under. Each replacement gets a fresh id.
     /// </param>
     /// <param name="maxBytes">
     /// What one file may be. It is enforced as the stream is read rather than
@@ -47,11 +46,8 @@ public interface IFileBytes
     Task<BytesArrived> ReceiveAsync(
         Stream content, Guid id, long maxBytes, CancellationToken cancellationToken);
 
-    /// <summary>The stored bytes, to be read once and handed to the response.</summary>
-    /// <exception cref="Refusal">
-    /// <c>internal</c>: the row says there is a file and the volume disagrees.
-    /// </exception>
-    Task<Stream> OpenAsync(Guid id, CancellationToken cancellationToken);
+    /// <summary>The stored bytes, or null if the byte object no longer exists.</summary>
+    Task<Stream?> TryOpenAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>
     /// Removes one file's bytes, and says whether there were any.

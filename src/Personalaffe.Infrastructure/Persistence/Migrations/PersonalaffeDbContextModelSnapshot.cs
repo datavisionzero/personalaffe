@@ -595,6 +595,10 @@ namespace Personalaffe.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid>("BytesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bytes_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");

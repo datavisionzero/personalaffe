@@ -37,7 +37,7 @@ public sealed class TheVariablesAreDocumentedTests
     private static readonly IReadOnlySet<string> Read = Variables();
 
     private static readonly string Operations =
-        File.ReadAllText(Path.Combine(RepositoryRoot.Path, "docs", "operations.md"));
+        File.ReadAllText(Path.Combine(RepositoryRoot.Path, "docs", "operations.md")).ReplaceLineEndings("\n");
 
     private static readonly string Compose =
         File.ReadAllText(Path.Combine(RepositoryRoot.Path, "deploy", "docker-compose.yml"));

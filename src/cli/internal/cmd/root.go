@@ -41,7 +41,12 @@ func Run(ctx context.Context, args []string, env Env) int {
 	root.SetOut(env.Stdout)
 	root.SetErr(env.Stderr)
 
-	if err := root.ExecuteContext(ctx); err != nil {
+	if command, err := root.ExecuteContextC(ctx); err != nil {
+		// When parsing flags before a subcommand fails, Cobra returns before
+		// selecting the command or calling its flag error handler.
+		if command.CalledAs() == "" {
+			err = &config.UsageError{Message: err.Error()}
+		}
 		return report(env.Stderr, err)
 	}
 	return exit.OK
@@ -96,9 +101,10 @@ func newRoot(env Env) *cobra.Command {
 		Long: "One private workspace, reached over the same HTTP API the browser uses.\n" +
 			"Every command writes its data to stdout and its sentences to stderr, and\n" +
 			"nothing ever prompts: what pea reads, it reads because a flag said so.",
-		Version:       version.Version,
-		SilenceUsage:  true,
-		SilenceErrors: true,
+		Version:          version.Version,
+		SilenceUsage:     true,
+		SilenceErrors:    true,
+		TraverseChildren: true,
 	}
 
 	root.PersistentFlags().BoolVar(&g.includePrivate, "include-private", false, "include private bookmarks for this invocation only; still requires application permission")

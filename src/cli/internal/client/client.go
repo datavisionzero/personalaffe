@@ -72,10 +72,33 @@ func UserAgent() string {
 	return fmt.Sprintf("pea/%s (%s/%s)", version.Version, runtime.GOOS, runtime.GOARCH)
 }
 
-// Default is the HTTP client pea uses: a timeout, because an agent must never
-// hang on a request, and nothing else a command has to remember to set.
+// Default keeps requests, including redirected request bodies, on the selected
+// instance's origin.
 func Default() *http.Client {
-	return &http.Client{Timeout: 30 * time.Second}
+	return &http.Client{
+		Timeout: 30 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			origin := via[0].URL
+			if origin.Scheme != req.URL.Scheme || !strings.EqualFold(origin.Hostname(), req.URL.Hostname()) ||
+				effectivePort(origin) != effectivePort(req.URL) {
+				return &Failure{Code: exit.Unexpected, Message: "the instance redirected the request to another origin; check the configured instance URL"}
+			}
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			return nil
+		},
+	}
+}
+
+func effectivePort(address *url.URL) string {
+	if port := address.Port(); port != "" {
+		return port
+	}
+	if address.Scheme == "https" {
+		return "443"
+	}
+	return "80"
 }
 
 // Check turns a response into a Failure when it is one: the version skew first,
