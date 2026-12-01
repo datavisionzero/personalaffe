@@ -45,6 +45,7 @@ public sealed class TheRefusalsAreDocumentedTests
     {
         var section = File
             .ReadAllText(Path.Combine(RepositoryRoot.Path, "docs", "api.md"))
+            .ReplaceLineEndings("\n")
             .Split("### The codes")[1]
             .Split("\n\n")[1];
 

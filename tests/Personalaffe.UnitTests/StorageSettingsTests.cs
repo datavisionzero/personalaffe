@@ -15,10 +15,11 @@ public sealed class StorageSettingsTests
     public void A_root_is_taken_as_it_stands_and_resolved_against_the_working_directory()
     {
         var relative = StorageSettings.FromVariables("files");
+        var workingDirectory = Path.GetFullPath("somewhere");
 
         Assert.Equal(
-            Path.Combine(Path.GetFullPath("/somewhere"), "files"),
-            relative.ResolvedRoot("/somewhere"));
+            Path.Combine(workingDirectory, "files"),
+            relative.ResolvedRoot(workingDirectory));
     }
 
     [Fact]
@@ -28,7 +29,7 @@ public sealed class StorageSettingsTests
 
         Assert.Equal(
             Path.GetFullPath("/var/lib/personalaffe/files"),
-            absolute.ResolvedRoot("/somewhere/else"));
+            absolute.ResolvedRoot(Path.GetFullPath("elsewhere")));
     }
 
     [Fact]
