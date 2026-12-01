@@ -43,7 +43,7 @@ test.describe("the workspace in a browser", () => {
   test("goes where the palette is told to, from the keyboard alone", async ({ page }) => {
     await page.keyboard.press("ControlOrMeta+k");
 
-    const field = page.getByRole("combobox", { name: "Go anywhere, or type a command" });
+    const field = page.getByRole("combobox", { name: "Search workspace or run a command" });
     await expect(field).toBeFocused();
 
     await field.fill("scratch");
@@ -73,7 +73,7 @@ test.describe("the workspace in a browser", () => {
     await expect(overview).toBeHidden();
 
     await page.keyboard.press("ControlOrMeta+k");
-    const field = page.getByRole("combobox", { name: "Go anywhere, or type a command" });
+    const field = page.getByRole("combobox", { name: "Search workspace or run a command" });
     await field.pressSequentially("h?");
 
     // The frame does not answer a bare key while somebody is typing one.

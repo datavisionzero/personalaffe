@@ -107,8 +107,12 @@ test.describe("on a phone", () => {
   });
 
   test("reaches the account menu and the palette", async ({ page }) => {
-    await page.getByRole("button", { name: "Command palette" }).click();
-    await expect(page.getByRole("combobox", { name: "Go anywhere, or type a command" })).toBeVisible();
+    const search = page.getByRole("button", { name: "Search workspace" });
+    const target = await search.boundingBox();
+    expect(target?.width).toBeGreaterThanOrEqual(44);
+    expect(target?.height).toBeGreaterThanOrEqual(44);
+    await search.click();
+    await expect(page.getByRole("combobox", { name: "Search workspace or run a command" })).toBeVisible();
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: /^Account:/ }).click();

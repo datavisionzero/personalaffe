@@ -1,5 +1,5 @@
 import { FavoriteDestination } from "./FavoriteDestination";
-import { CommandIcon, WifiOffIcon } from "lucide-react";
+import { SearchIcon, WifiOffIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type ReactElement } from "react";
 import { Link, Route, Routes, useNavigate } from "react-router";
 
@@ -123,21 +123,14 @@ function Frame({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
           <Button
             variant="outline"
             size="sm"
-            className="text-muted-foreground hidden gap-2 sm:flex"
+            className="text-muted-foreground size-11 border-transparent bg-transparent p-0 sm:h-7 sm:w-auto sm:gap-2 sm:border-border sm:bg-background sm:px-2.5"
+            aria-label="Search workspace"
+            aria-haspopup="dialog"
             onClick={() => setPaletteOpen(true)}
           >
-            <CommandIcon className="size-3.5" />
-            <span className="text-xs">Go anywhere…</span>
-            <Keys id="global:palette" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="sm:hidden"
-            aria-label="Command palette"
-            onClick={() => setPaletteOpen(true)}
-          >
-            <CommandIcon />
+            <SearchIcon aria-hidden className="size-5 sm:size-3.5" />
+            <span className="hidden text-xs sm:inline">Search workspace…</span>
+            <Keys id="global:palette" className="hidden sm:inline-flex" />
           </Button>
 
           <AccountMenu

@@ -58,10 +58,11 @@ test.describe("Tasks", () => {
 
     await expect(titles(page)).resolves.toEqual(["eins", "zwei", "drei"]);
 
-    await page.getByRole("button", { name: "Move drei up" }).click();
+    await page.getByRole("button", { name: "Reorder tasks" }).press("Enter");
+    await page.getByRole("button", { name: "Move drei up" }).press("Enter");
     await expect(async () => expect(await titles(page)).toEqual(["eins", "drei", "zwei"])).toPass();
 
-    await page.getByRole("button", { name: "Move eins down" }).click();
+    await page.getByRole("button", { name: "Move eins down" }).press("Enter");
     await expect(async () => expect(await titles(page)).toEqual(["drei", "eins", "zwei"])).toPass();
   });
 
@@ -79,6 +80,7 @@ test.describe("Tasks", () => {
     await page.getByRole("checkbox", { name: "Complete zwei" }).click();
     await expect(async () => expect(await titles(page)).toEqual(["eins", "drei", "zwei"])).toPass();
 
+    await page.getByRole("button", { name: "Reorder tasks" }).press("Enter");
     await page.getByRole("button", { name: "Move drei up" }).focus();
     await page.keyboard.press("Enter");
 
@@ -113,7 +115,7 @@ test.describe("Tasks", () => {
 
     const row = page.getByRole("listitem").filter({ hasText: title });
 
-    await expect(row).toContainText("2026-12-24");
+    await expect(row.locator("time")).toHaveAttribute("datetime", "2026-12-24");
     await expect(page.getByLabel("When it is due")).toHaveValue("");
 
     // The notes are written somewhere else — a console, an agent — and what
@@ -190,6 +192,14 @@ test.describe("Tasks", () => {
 
     await expect(page.getByRole("listitem").filter({ hasText: "Milch holen" })).toBeVisible();
 
+    const actions = page.getByRole("button", { name: "Actions for Milch holen" });
+    await actions.press("ArrowDown");
+    await page.getByRole("menuitem", { name: "Edit" }).press("Enter");
+    const edit = page.getByRole("dialog", { name: "Edit", exact: true });
+    await expect(edit.getByLabel("What has to be done")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(actions).toBeFocused();
+
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
@@ -241,7 +251,8 @@ test.describe("Tasks", () => {
     const row = page.getByRole("listitem").filter({ hasText: title });
     await expect(row).toBeVisible();
 
-    await row.getByRole("button", { name: `Delete ${title}` }).click();
+    await row.getByRole("button", { name: `Actions for ${title}` }).click();
+    await page.getByRole("menuitem", { name: "Move to Trash" }).click();
     await expect(row).toHaveCount(0);
 
     await page.goto("/trash");
@@ -263,7 +274,8 @@ test.describe("Tasks", () => {
     }
 
     // One task.
-    await page.getByRole("button", { name: `Delete bleibt ${stamp}` }).click();
+    await page.getByRole("button", { name: `Actions for bleibt ${stamp}` }).click();
+    await page.getByRole("menuitem", { name: "Move to Trash" }).click();
     await expect(page.getByRole("status")).toHaveText(`bleibt ${stamp} is in the Trash.`);
     await expect(page.getByRole("checkbox", { name: `Complete bleibt ${stamp}` })).toHaveCount(0);
 

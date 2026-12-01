@@ -111,15 +111,27 @@ describe("the home page", () => {
     expect(await screen.findByText("Nothing is on this home page.")).toBeInTheDocument();
   });
 
-  it("marks a task that is due", async () => {
-    home(theDashboard({ tasks: [aTask] }));
+  it("separates overdue and due-today tasks from later and undated tasks", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 1, 12));
+      home(theDashboard({ tasks: [
+        { ...aTask, due_on: "2026-11-29" },
+        { ...aTask, id: "today", title: "Pay invoice", due_on: "2026-12-01" },
+        { ...aTask, id: "later", title: "Collect order", due_on: "2026-12-04" },
+        { ...aTask, id: "undated", title: "Sort photos", due_on: null },
+      ] }));
+      renderAt("/", <Shell me={theOwner} onSignedOut={() => undefined} />);
 
-    renderAt("/", <Shell me={theOwner} onSignedOut={() => undefined} />);
-
-    // Two strings compared and never two dates, so the answer is the same
-    // wherever the browser is standing.
-    expect(await screen.findByText(/2020-01-01/)).toBeInTheDocument();
-    expect(await screen.findByText(/due/)).toBeInTheDocument();
+      const tasks = await screen.findByRole("region", { name: "Tasks" });
+      const [due, next] = within(tasks).getAllByRole("list");
+      expect(within(due).getByText("2 days overdue")).toHaveAttribute("datetime", "2026-11-29");
+      expect(within(due).getByText("Today")).toHaveAttribute("datetime", "2026-12-01");
+      expect(within(next).getByRole("link", { name: /Collect order/ }).querySelector("time")).toHaveAttribute("datetime", "2026-12-04");
+      expect(within(next).getByRole("link", { name: /Sort photos/ })).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("asks for the weather separately, so the tiles never wait on it", async () => {

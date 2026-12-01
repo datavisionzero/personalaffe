@@ -45,23 +45,27 @@ test.describe("the home page", () => {
     await expect(page).toHaveURL(/\/scratchpad$/);
   });
 
-  test("keeps its tiles on a phone, one under another", async ({ page }) => {
+  test("puts Today and Continue working first at desktop and phone widths", async ({ page }) => {
+    const tasks = page.getByRole("region", { name: "Tasks", exact: true });
+    const resume = page.getByRole("region", { name: "Continue working" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(tasks.getByRole("heading", { name: "Today" })).toBeVisible();
+    await expect(resume).toBeVisible();
+
+    const left = (await tasks.boundingBox())!;
+    const right = (await resume.boundingBox())!;
+    expect(left.y).toBeCloseTo(right.y);
+    expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
-
-    const tasks = page.getByRole("region", { name: "Tasks" });
-    const knowledge = page.getByRole("region", { name: "Knowledge" });
-
-    await expect(tasks).toBeVisible();
-    await expect(knowledge).toBeVisible();
-
-    const above = await tasks.boundingBox();
-    const below = await knowledge.boundingBox();
-
-    // One column: the tile below starts under the one above it, rather than
-    // beside it off the edge of the screen.
-    expect(above!.y + above!.height).toBeLessThanOrEqual(below!.y + 1);
-    expect(below!.width).toBeLessThanOrEqual(390);
+    const above = (await tasks.boundingBox())!;
+    const below = (await resume.boundingBox())!;
+    const catalog = page.getByRole("button", { name: "All apps" });
+    expect(above.y).toBeLessThan(250);
+    expect(above.y + above.height).toBeLessThanOrEqual(below.y + 1);
+    expect(below.y + below.height).toBeLessThanOrEqual((await catalog.boundingBox())!.y + 1);
+    expect(above.width).toBeLessThanOrEqual(390);
+    await expect(catalog).toHaveAttribute("aria-expanded", "false");
   });
 
   test("hides a tile and brings it back, and the home page follows", async ({ page }) => {
@@ -111,7 +115,7 @@ test.describe("one search over the workspace", () => {
 
     await page.keyboard.press("ControlOrMeta+k");
 
-    const field = page.getByRole("combobox", { name: "Go anywhere, or type a command" });
+    const field = page.getByRole("combobox", { name: "Search workspace or run a command" });
     await expect(field).toBeFocused();
 
     await field.fill(word);
@@ -132,7 +136,7 @@ test.describe("one search over the workspace", () => {
     await anEntry(page, `a ${word} for the search screen`);
 
     await page.keyboard.press("ControlOrMeta+k");
-    const field = page.getByRole("combobox", { name: "Go anywhere, or type a command" });
+    const field = page.getByRole("combobox", { name: "Search workspace or run a command" });
     await field.fill(word);
 
     await page.getByRole("option", { name: new RegExp(`Search for`) }).click();

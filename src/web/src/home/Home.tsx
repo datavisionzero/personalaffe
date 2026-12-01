@@ -1,8 +1,9 @@
 import { MemoryUsage } from "@/memory/LongTermMemory";
-import { Launchpad } from "./Launchpad";
+import { AllApps, ContinueWorking } from "./Launchpad";
+import { TaskDue } from "@/tasks/TaskDue";
 import { BookmarkLink } from "@/bookmarks/BookmarkLink";
 import { domainOf } from "@/bookmarks/useBookmarks";
-import type { LucideIcon } from "lucide-react";
+import { CalendarDaysIcon, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 
 import { Busy, Empty, Failed } from "@/shell/States";
@@ -14,40 +15,88 @@ import { drawn, useDashboard, type TheHome, type TileName } from "./useDashboard
 import { Weather } from "./Weather";
 
 /**
- * The home page, which is the dashboard (VISION §6.1).
- *
- * <b>It answers one question: what is useful or pending right now.</b> Not what
- * this workspace contains — the launchpad says that — and not a report. Five
- * tiles in a fixed order, each with at most five rows, each row a link to the
- * thing itself.
+ * The home page leads with due tasks and personal destinations.
  *
  * <b>A tile that is not being drawn is not here at all, and one that is drawn
  * and holds nothing says so.</b> Those are the instance's two different answers
  * (`null` against `[]`), and collapsing them would mean the owner could not tell
  * "I hid that" from "there is nothing in it".
  *
- * The weather draws itself, from its own address, so that the four tiles above
+ * The weather draws itself, from its own address, so that the tiles above
  * it never wait on a server somewhere else.
  */
 export function Home({ me, applications: asked }: { me: Me; applications: TheApplications }) {
   const { asked: home, again } = useDashboard();
   const called = me.email ?? me.name ?? "this workspace";
+  const tasks = home.at === "known" ? home.value.tasks : null;
 
   return (
-    <main className="page-frame">
+    <main className="page-frame mx-auto max-w-6xl">
       <header className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold tracking-tight">What is useful or pending</h1>
         <p className="text-muted-foreground text-sm">{called}</p>
       </header>
 
-      <Launchpad applications={asked} />
+      <div className={tasks === null ? "grid gap-4" : "grid items-start gap-4 md:grid-cols-2"}>
+        {tasks !== null && <Today tasks={tasks} />}
+        <ContinueWorking applications={asked} />
+      </div>
+      <AllApps applications={asked} />
 
       {home.at === "asking" && <Busy title="Asking what is pending…" />}
-
       {home.at === "failed" && <Failed why={home.why} again={again} />}
-
       {home.at === "known" && <Tiles home={home.value} applications={asked} />}
     </main>
+  );
+}
+
+function Today({ tasks }: { tasks: NonNullable<TheHome["tasks"]> }) {
+  const today = todayHere();
+  const due = tasks.filter(task => task.due_on !== null && task.due_on <= today);
+  const later = tasks.filter(task => task.due_on === null || task.due_on > today);
+
+  function taskList(items: typeof tasks) {
+    return (
+      <ul className="divide-y">
+        {items.map(task => (
+          <li key={task.id}>
+            <Link
+              to={`/tasks/${task.list_id}?task=${task.id}`}
+              className="hover:bg-accent -mx-2 flex min-h-11 items-center justify-between gap-3 rounded-md px-2 py-2"
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium">{task.title}</span>
+                <span className="text-muted-foreground block truncate text-xs">{task.list}</span>
+              </span>
+              {task.due_on !== null && <TaskDue day={task.due_on} today={today} />}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  return (
+    <section aria-label="Tasks" className="bg-card min-w-0 rounded-lg border p-4">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <CalendarDaysIcon aria-hidden className="text-brand size-5" />
+          Today
+        </h2>
+        <Link to="/tasks" className="text-brand text-sm underline-offset-4 hover:underline">All tasks</Link>
+      </div>
+      {due.length > 0 ? taskList(due) : (
+        <p className="text-muted-foreground text-sm">
+          {tasks.length === 0 ? "Nothing is open." : "Nothing due today."}
+        </p>
+      )}
+      {later.length > 0 && (
+        <>
+          <h3 className="text-muted-foreground mt-4 mb-1 text-xs font-medium">Up next</h3>
+          {taskList(later)}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -72,36 +121,8 @@ function Tiles({ home, applications: asked }: { home: TheHome; applications: The
     );
   }
 
-  const today = todayHere();
-
   return (
     <div className="flex flex-col gap-4">
-      {home.tasks !== null && (
-        <Panel tile="tasks" empty="Nothing is open.">
-          {home.tasks.map((task) => (
-            // Its list, with the task pointed at: there is no screen for one task,
-            // and a row among forty is not what somebody clicked on.
-            <Row key={task.id} to={`/tasks/${task.list_id}?task=${task.id}`} title={task.title}>
-              <span className="text-muted-foreground text-xs">{task.list}</span>
-              {task.due_on !== null && (
-                <span
-                  className={
-                    task.due_on <= today
-                      ? "text-destructive text-xs tabular-nums"
-                      : "text-muted-foreground text-xs tabular-nums"
-                  }
-                >
-                  {/* Two strings compared, never two dates: a day is a day
-                      wherever the browser is standing (`tasks/today.ts`). */}
-                  {task.due_on}
-                  {task.due_on <= today && " ·  due"}
-                </span>
-              )}
-            </Row>
-          ))}
-        </Panel>
-      )}
-
       {home.knowledge !== null && (
         <Panel tile="knowledge" empty="No pages yet.">
           {home.knowledge.map((page) => (

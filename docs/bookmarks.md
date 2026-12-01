@@ -7,6 +7,11 @@ personalaffe contributes to the last 30 UTC calendar days of usage; reading,
 searching and editing do not. Nothing downloads favicons, crawls destinations
 or checks whether a target is alive.
 
+Choose **All** to browse the full collection, **Favorites** for pinned links,
+or **Reading list** for links saved for later. **Filters** opens the folder
+and tag controls. Each selected folder or tag has a chip you can remove while
+the controls are closed. **Overview** returns to the grouped cards.
+
 Use **Add bookmark** to paste a URL, change its suggested title and optionally
 add a description, folder, tags or **Read later**. An existing URL produces a
 hint; you can deliberately save another copy. Pin useful links and reorder
