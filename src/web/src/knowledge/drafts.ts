@@ -12,6 +12,16 @@ export type PendingPage = {
 };
 const prefix = "personalaffe-knowledge-draft:v2:";
 
+function readDraft(storage: Storage, key: string): Draft | undefined {
+  try {
+    const draft = JSON.parse(storage.getItem(key) ?? "null") as Draft | null;
+    if (draft && typeof draft.title === "string" && typeof draft.markdown === "string"
+      && typeof draft.base?.id === "string" && typeof draft.base.updated_at === "string") {
+      return draft;
+    }
+  } catch { /* An unreadable entry must not hide the rest of the queue. */ }
+}
+
 /** Lives with the authenticated workspace, not with an editor or route. */
 export class KnowledgeDrafts {
   private pages: Record<string, PendingPage> = {};
@@ -30,8 +40,8 @@ export class KnowledgeDrafts {
         const key = localStorage.key(index);
         if (!key) continue;
         if (!key.startsWith(this.prefix)) continue;
-        const draft = JSON.parse(localStorage.getItem(key) ?? "null") as Draft | null;
-        if (draft && typeof draft.title === "string" && typeof draft.markdown === "string" && typeof draft.base?.id === "string" && typeof draft.base.updated_at === "string") {
+        const draft = readDraft(localStorage, key);
+        if (draft) {
           const id = draft.base.id;
           const page = { draft, secured: true, saving: false, storageKey: key };
           if (!this.pages[id]) this.pages[id] = page;
@@ -47,8 +57,8 @@ export class KnowledgeDrafts {
       for (const key of Object.keys(sessionStorage)) {
         if (!key.startsWith(legacy)) continue;
         const id = key.slice(legacy.length);
-        const draft = JSON.parse(sessionStorage.getItem(key) ?? "null") as Draft | null;
-        if (!draft || draft.base?.id !== id || typeof draft.markdown !== "string" || typeof draft.title !== "string" || typeof draft.base.updated_at !== "string") continue;
+        const draft = readDraft(sessionStorage, key);
+        if (draft?.base.id !== id) continue;
         const storageKey = this.prefix + id + ":recovery:" + crypto.randomUUID();
         const page: PendingPage = { draft, storageKey, secured: false, saving: false };
         try { localStorage.setItem(storageKey, JSON.stringify(draft)); page.secured = true; sessionStorage.removeItem(key); } catch { /* Keep the original until durably secured. */ }
@@ -76,7 +86,7 @@ export class KnowledgeDrafts {
       }
       // A late acknowledgement must never remove another tab's newer draft.
       if (draft) localStorage.setItem(key, JSON.stringify(draft));
-      else if (!previous || localStorage.getItem(key) === JSON.stringify(previous)) localStorage.removeItem(key);
+      else if (previous && existing === JSON.stringify(previous)) localStorage.removeItem(key);
       return true;
     } catch { return false; }
   }

@@ -76,6 +76,38 @@ describe("asking the instance again by itself", () => {
     expect(asked).toHaveLength(3);
   });
 
+  it("ignores an old poll that completes after a retry", async () => {
+    const { fetch } = anInstance({ "GET /api/version": { body: { version: "current" } } });
+    render(<AScreen />);
+    await act(async () => undefined);
+
+    let finish!: (response: Response) => void;
+    fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await tick();
+    const poll = fetch.mock.calls[1][0] as Request;
+    await tick();
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    await act(async () => screen.getByRole("button", { name: "Again" }).click());
+    expect(poll.signal.aborted).toBe(true);
+    await act(async () => finish(Response.json({ version: "older" })));
+    expect(screen.getByTestId("value")).toHaveTextContent("current");
+  });
+
+  it("aborts an outstanding poll as editing begins", async () => {
+    const { fetch } = anInstance({ "GET /api/version": { body: { version: "current" } } });
+    const view = render(<AScreen />);
+    await act(async () => undefined);
+    let finish!: (response: Response) => void;
+    fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await tick();
+
+    view.rerender(<AScreen hold />);
+    expect((fetch.mock.calls[1][0] as Request).signal.aborted).toBe(true);
+    await act(async () => finish(Response.json({ version: "other" })));
+    expect(screen.getByTestId("value")).toHaveTextContent("current");
+  });
+
   it("brings a change made somewhere else onto the screen without a reload", async () => {
     anInstance({
       "GET /api/version": [{ body: { version: "1.0.0" } }, { body: { version: "1.1.0" } }],

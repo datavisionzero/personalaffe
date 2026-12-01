@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -64,6 +64,21 @@ describe("the Scratchpad", () => {
     // the row shows them rather than collapsing them.
     const shown = await screen.findByText(/the wifi password is hunter2/);
     expect(shown).toHaveClass("whitespace-pre-wrap");
+  });
+
+  it("keeps edits made while a capture is being saved", async () => {
+    const { fetch } = anInstance({ [`GET ${address}`]: holding() });
+    renderAt("/scratchpad", <Scratchpad />);
+    await screen.findByText("Nothing is in your Scratchpad.");
+    const box = screen.getByLabelText("New entry");
+    await userEvent.type(box, "a note");
+    let finish!: (response: Response) => void;
+    fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await userEvent.click(screen.getByRole("button", { name: "Put it down" }));
+    await userEvent.clear(box);
+    await userEvent.type(box, "the next note");
+    await act(async () => finish(Response.json(note, { status: 201 })));
+    expect(box).toHaveValue("the next note");
   });
 
   it("captures with the modifier, because Enter is a newline in this box", async () => {

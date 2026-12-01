@@ -56,11 +56,23 @@ function knowledgeAt(path: string) {
 describe("Knowledge", () => {
   beforeEach(() => { localStorage.clear(); sessionStorage.clear(); manager = new KnowledgeDrafts("test"); });
   it("says nothing is written rather than drawing a blank page", async () => {
-    anInstance({ "GET /api/knowledge/pages": aTree() });
+    const { asked } = anInstance({ "GET /api/knowledge/pages": aTree() });
 
     knowledgeAt("/knowledge");
 
     expect(await screen.findByText(/No pages yet/)).toBeInTheDocument();
+    expect(asked.filter(request => request.path.startsWith("/api/knowledge")).map(request => request.path))
+      .toEqual(["/api/knowledge/pages"]);
+  });
+
+  it("offers a retry when the page tree could not be loaded", async () => {
+    anInstance({ "GET /api/knowledge/pages": [refused("internal", 500, "Tree unavailable"), aTree(reisen)] });
+    knowledgeAt("/knowledge");
+    expect(await screen.findByText("Tree unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Pick a page, or write one.")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /again/i }));
+    expect(await within(screen.getByRole("navigation", { name: "The pages" }))
+      .findByRole("link", { name: "Reisen" })).toBeInTheDocument();
   });
 
   it("draws the tree from the flat list, with each page under the one it names", async () => {
@@ -460,6 +472,24 @@ describe("Knowledge", () => {
     view.unmount();
     knowledgeAt(`/knowledge/${bahn.id}`);
     await screen.findByRole("button", { name: "Unpin page" });
+  });
+
+  it("picks up a pin changed on another device after a local save", async () => {
+    const saved = { ...thePage, pinned: true };
+    const { asked } = anInstance({
+      "GET /api/knowledge/pages": aTree(reisen, bahn),
+      [`GET /api/knowledge/pages/${bahn.id}`]: [
+        { body: thePage }, { body: saved }, { body: { ...saved, pinned: false } },
+      ],
+      [`PUT /api/knowledge/pages/${bahn.id}/pin`]: { body: saved },
+    });
+    const view = knowledgeAt(`/knowledge/${bahn.id}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Pin page" }));
+    await screen.findByRole("button", { name: "Unpin page" });
+    await waitFor(() => expect(asked.filter(r => r.method === "GET" && r.path.endsWith(bahn.id))).toHaveLength(2));
+    view.unmount();
+    knowledgeAt(`/knowledge/${bahn.id}`);
+    await screen.findByRole("button", { name: "Pin page" });
   });
 
   it("shows persistent pins and recently edited pages on the start page", async () => {

@@ -117,7 +117,7 @@ export function Tasks() {
   }, { hold: renaming !== undefined });
 
   const tasks = useAsk<Tasks>(
-    address,
+    open ? address : null,
     (signal) =>
       api.GET("/api/tasks/lists/{id}/tasks", {
         params: { path: { id: open ?? "" } },
@@ -173,28 +173,29 @@ export function Tasks() {
     }
   }, [pointedAt, marked]);
 
-  async function write(what: string, sending: () => Promise<Sent>) {
+  async function write(what: string, sending: () => Promise<Sent>, refreshAfter: "stale" | "always" = "stale") {
     setWorking(what);
     setWrote({ at: address });
 
+    let refresh = refreshAfter === "always";
     try {
       const answer = await sending();
 
       if (answer.error) {
         setWrote({ at: address, refused: said(answer.error, answer.response.status) });
-        if (refusal(answer.error, answer.response.status).code === "stale") {
-          // Both, because the sentence says it is being read again and either
-          // may be what was stale.
-          lists.refresh();
-          if (open !== undefined) {
-            tasks.refresh();
-          }
-        }
+        refresh ||= refusal(answer.error, answer.response.status).code === "stale";
         return false;
       }
 
       return true;
+    } catch {
+      setWrote({ at: address, refused: "The instance did not answer." });
+      return false;
     } finally {
+      if (refresh) {
+        lists.refresh();
+        if (open !== undefined) tasks.refresh();
+      }
       setWorking(undefined);
     }
   }
@@ -303,7 +304,7 @@ export function Tasks() {
       }
 
       return sent;
-    });
+    }, "always");
 
     if (back.length > 0) {
       setGone({
@@ -315,9 +316,6 @@ export function Tasks() {
         back,
       });
     }
-
-    tasks.refresh();
-    lists.refresh();
   }
 
   /**
@@ -383,7 +381,7 @@ export function Tasks() {
       }
 
       return sent;
-    });
+    }, "always");
 
     if (went) {
       setGone(undefined);
@@ -393,11 +391,6 @@ export function Tasks() {
       } else if (what.list !== undefined) {
         void navigate(`/tasks/${what.list}`);
       }
-    }
-
-    lists.refresh();
-    if (open !== undefined) {
-      tasks.refresh();
     }
   }
 
@@ -590,6 +583,7 @@ export function Tasks() {
                 name="title"
                 className="min-w-40 flex-1"
                 value={capturing}
+                readOnly={working === "capture"}
                 placeholder="What has to be done?"
                 onChange={(event) => setCapturing(event.target.value)}
               />
@@ -605,6 +599,7 @@ export function Tasks() {
                 name="due"
                 className="w-auto"
                 value={due}
+                readOnly={working === "capture"}
                 onChange={(event) => setDue(event.target.value)}
               />
               <Button type="submit" disabled={capturing.trim() === "" || working === "capture"}>

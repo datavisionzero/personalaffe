@@ -26,6 +26,20 @@ describe("Durable knowledge queue", () => {
     expect(store().snapshot()).toEqual({});
   });
 
+  it("recovers valid drafts alongside unreadable entries", () => {
+    localStorage.setItem("personalaffe-knowledge-draft:v2:owner:broken", "{");
+    localStorage.setItem("personalaffe-knowledge-draft:v2:owner:page", JSON.stringify(draft));
+    expect(store().snapshot().page.draft).toEqual(draft);
+  });
+
+  it("leaves another tab's draft intact when clearing a page with no local edits", () => {
+    const writer = store();
+    const reader = store();
+    writer.edit(base.id, draft);
+    reader.edit(base.id, undefined);
+    expect(store().snapshot().page.draft).toEqual(draft);
+  });
+
   it("queues edits made during a request without losing them or sending overlapping writes", async () => {
     const manager = store();
     let acknowledge!: (response: Response) => void;
