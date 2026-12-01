@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.OpenApi;
 using Personalaffe.Application.Acts.Dashboard;
+using Personalaffe.Application.Acts.Memory;
 using Personalaffe.Application.Ports;
 using Personalaffe.Domain.Dashboard;
 
@@ -126,7 +127,8 @@ public sealed record DashboardResponse(
     IReadOnlyList<DashboardPageResponse>? Knowledge,
     IReadOnlyList<DashboardEntryResponse>? Scratchpad,
     IReadOnlyList<DashboardFileResponse>? Files,
-    IReadOnlyList<BookmarkResponse>? Bookmarks);
+    IReadOnlyList<BookmarkResponse>? Bookmarks,
+    MemoryStats? LongTermMemory);
 
 /// <summary>Whether a tile is on the home page.</summary>
 public sealed record ShowTileRequest(bool Shown);
@@ -165,7 +167,8 @@ public static class DashboardEndpoints
                     dashboard.Knowledge?.Select(DashboardPageResponse.Of).ToArray(),
                     dashboard.Scratchpad?.Select(DashboardEntryResponse.Of).ToArray(),
                     dashboard.Files?.Select(DashboardFileResponse.Of).ToArray(),
-                    dashboard.Bookmarks?.Select(BookmarkResponse.Of).ToArray()));
+                    dashboard.Bookmarks?.Select(BookmarkResponse.Of).ToArray(),
+                    dashboard.LongTermMemory));
             })
             .WithName("ReadDashboard")
             .WithSummary("What is useful or pending: the tiles, and what is in the ones being drawn.")

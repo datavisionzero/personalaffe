@@ -120,6 +120,15 @@ func (g *globals) dashboard(ctx context.Context) error {
 		}
 	}
 
+	if home.LongTermMemory != nil {
+		if written {
+			fmt.Fprintln(out)
+		}
+		fmt.Fprintln(out, "# long term memory")
+		writeMemoryStats(out, *home.LongTermMemory)
+		written = true
+	}
+
 	if !written {
 		fmt.Fprintln(g.env.Stderr, "pea: nothing is on this home page.")
 	}

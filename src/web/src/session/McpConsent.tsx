@@ -12,7 +12,7 @@ export function McpConsent({ onSessionChanged }: { onSessionChanged: () => void 
   const [ticket] = useState(() => new URLSearchParams(location.hash.slice(1)).get("request") ?? "");
   const [details, setDetails] = useState<RequestDetails>();
   const [permissions, setPermissions] = useState<Schemas["Permissions"]>({
-    scratchpad: "read", knowledge: "read", tasks: "read", files: "read", bookmarks: "read",
+    scratchpad: "read", knowledge: "read", tasks: "read", files: "read", bookmarks: "read", long_term_memory: "none",
   });
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);

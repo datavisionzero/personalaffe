@@ -161,6 +161,13 @@ put_a_life_in() {
   ok "the weather tile hidden, and a place set"
 
   put_bookmarks_in
+  # The upgrade rehearsal can start from an image predating memory.
+  rm -f "$work/memory.json"
+  if api "$instance/api/applications" | python3 -c 'import json,sys; sys.exit(not any(i["application"] == "long_term_memory" for i in json.load(sys.stdin)["items"]))'; then
+    api -X POST "$instance/api/memory" \
+      -d '{"key":"operations/archive","title":"Archive media","body":"Keep the glacier copy.","tags":["backup"],"sources":["Session 2026-12-01"]}' > "$work/memory.json"
+    ok "a memory with a dated source and a searchable body"
+  fi
 
   cat > "$work/the-life" <<LIFE
 file_id='$file_id'
@@ -246,6 +253,14 @@ sys.exit(0 if not weather["shown"] else 1)' \
     || fail "the weather place did not come back"
   ok "the dashboard: the tile still hidden and the place still set"
   read_bookmarks_out
+  if test -f "$work/memory.json"; then
+    local memory_id
+    memory_id="$(field '"id"' < "$work/memory.json")"
+    api "$instance/api/memory/$memory_id" | python3 -c 'import json,sys; assert json.load(sys.stdin) == json.load(open(sys.argv[1]))' "$work/memory.json"
+    api "$instance/api/memory?q=glacier" | python3 -c 'import json,sys; assert sys.argv[1] in [i["id"] for i in json.load(sys.stdin)["items"]]' "$memory_id"
+    test "$(as_agent "$kept_token" "$instance/api/memory/stats")" = "403" || fail "old agent gained access to memory"
+    ok "memory content, source, full-text search and agent permissions survived"
+  fi
 }
 
 

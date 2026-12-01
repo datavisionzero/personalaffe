@@ -1765,3 +1765,42 @@ access and a live target. `PUT /api/knowledge/pages/{id}/pin` accepts
 `{"pinned":true}` (or false), requires Knowledge write access, and returns the
 page with its persisted `pinned` flag. Pinning does not change the content version
 or create a revision. Page and tree responses include `pinned`.
+
+## Long Term Memory
+
+The application switch and permission are named `long_term_memory`. Existing
+agent grants default to `none`. Use `read` for recall or `read_write` for
+capture, updates and recoverable deletion. See the [Long Term Memory guide](long-term-memory.md)
+for agent setup and session review.
+
+| Request | Result |
+| --- | --- |
+| `POST /api/memory` | Create an entry from `key`, `title`, `body`, `tags` and `sources`. Returns the entry and an ETag. |
+| `GET /api/memory?q=backup&tag=retention` | Search active entries. Optional filters include exact `key` and `tag`. Page with `limit` and `offset` while `has_more` is true. |
+| `GET /api/memory/{id}` | Read the full entry, source references and ETag. |
+| `PUT /api/memory/{id}` | Replace the record using its original key and the ETag in `If-Match`. |
+| `DELETE /api/memory/{id}` | Move an entry to Trash using `If-Match`. Restore it through the ordinary Trash route with application `long_term_memory`. |
+| `GET /api/memory/stats` | Read allocated database bytes, counts and UTF-8 title/body bytes for active and trashed entries, and the five largest active entries. The dashboard returns this object as `long_term_memory` when the tile is shown and accessible. |
+
+For example, send this record to `POST /api/memory` to capture a decision:
+
+```json
+{
+  "key": "operations/backup-retention",
+  "title": "Production backup retention",
+  "body": "Keep nightly production backups for 30 days.",
+  "tags": ["backup", "retention"],
+  "sources": ["Ops session, 2026-12-01"]
+}
+```
+
+A new key returns 201. Replaying the same content under the same key returns
+200 with its existing ID and version. Different content for an active key
+returns 409. A key held by an entry in Trash returns 404 with the `deleted`
+problem, so restoring that entry keeps its original ID. Search by key and read the record before updating it. A stale
+update returns 412. Memory bodies can hold up to 64 KiB of UTF-8 text.
+
+MCP exposes the same operations through `create_memory`, `search_memories`,
+`read_memory`, `update_memory`, `delete_memory` and `read_memory_stats`.
+Send a record under the tool's `body` argument. For an update or deletion, send
+the previous read's `etag` as `if_match`.

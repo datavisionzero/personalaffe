@@ -40,7 +40,7 @@ func newSearch(g *globals) *cobra.Command {
 	}
 
 	search.Flags().StringVar(&application, "application", "",
-		"one of "+strings.Join(applications, ", ")+"; all of them by default")
+		"one of "+strings.Join(searchableApplications, ", ")+"; all of them by default")
 	search.Flags().IntVar(&limit, "limit", 0, "at most this many findings")
 
 	return search
@@ -54,7 +54,7 @@ func (g *globals) search(ctx context.Context, words, application string, limit i
 
 	params := &api.SearchParams{Q: &words}
 	if application != "" {
-		chosen, err := namedApplication(application)
+		chosen, err := namedApplication(application, searchableApplications)
 		if err != nil {
 			return err
 		}

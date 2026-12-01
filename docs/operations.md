@@ -300,6 +300,9 @@ bookmarks require an explicit `private_bookmarks: true` on each relevant call.
 Binary uploads take `data_base64`. Downloads and Knowledge ZIP exports return
 embedded binary resources. The MCP binary transfer limit is 8 MiB per call. Larger files can be streamed through `pea`.
 
+For agent memory tools and examples of capturing or recalling a topic, see
+the [Long Term Memory skill guide](long-term-memory.md).
+
 ## What it reads
 
 The instance reads these variables in one block before it opens a socket — so a value it will not accept stops the start with the one line that

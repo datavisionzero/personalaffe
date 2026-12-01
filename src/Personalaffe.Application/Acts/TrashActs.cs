@@ -192,6 +192,6 @@ internal static class Trash
     /// </summary>
     internal static Refusal NoSuchEntry(WorkspaceApplication application, Guid id) =>
         Refusal.NotFound(
-            $"Nothing with the id {id} is in the {application.ToString().ToLowerInvariant()} Trash. It may "
+            $"Nothing with the id {id} is in the {System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(application.ToString())} Trash. It may "
             + "have been restored already, or removed for good, or expired.");
 }

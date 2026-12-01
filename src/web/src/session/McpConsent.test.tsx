@@ -32,6 +32,6 @@ it("shows the registered callback and sends only the permissions the owner confi
   expect(options).toMatchObject({ method: "POST", headers: { "X-Personalaffe-CSRF": "1" } });
   expect(JSON.parse(String(options?.body))).toEqual({
     request: "sealed", allow: true,
-    permissions: { scratchpad: "read", tasks: "read", knowledge: "read", files: "read_write", bookmarks: "none" },
+    permissions: { scratchpad: "read", tasks: "read", knowledge: "read", files: "read_write", bookmarks: "none", long_term_memory: "none" },
   });
 });

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/datavisionzero/personalaffe/src/cli/internal/api"
+	"github.com/datavisionzero/personalaffe/src/cli/internal/client"
 	"github.com/datavisionzero/personalaffe/src/cli/internal/config"
 	"github.com/datavisionzero/personalaffe/src/cli/internal/render"
 	"github.com/spf13/cobra"
@@ -25,7 +26,7 @@ func bookmarkDuplicates(g *globals) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		result, _, err := bookmarkAnswer[api.BookmarkDuplicatesResponse](c.ListBookmarkDuplicates(cmd.Context(), &api.ListBookmarkDuplicatesParams{Url: &url, Offset: &offset, Limit: &limit, MemberOffset: &memberOffset}))
+		result, _, err := client.ReadJSON[api.BookmarkDuplicatesResponse](c.ListBookmarkDuplicates(cmd.Context(), &api.ListBookmarkDuplicatesParams{Url: &url, Offset: &offset, Limit: &limit, MemberOffset: &memberOffset}))
 		if err != nil {
 			return err
 		}
@@ -93,7 +94,7 @@ when they expire or are permanently deleted. Maximum 100 selected copies.`, Args
 		if _, parseErr := time.Parse(time.RFC3339Nano, version); parseErr == nil {
 			version = strconv.Quote(version)
 		}
-		result, _, err := bookmarkAnswer[api.BookmarkCleanup](c.CleanupBookmarkDuplicates(cmd.Context(), &api.CleanupBookmarkDuplicatesParams{IfMatch: version}, selection))
+		result, _, err := client.ReadJSON[api.BookmarkCleanup](c.CleanupBookmarkDuplicates(cmd.Context(), &api.CleanupBookmarkDuplicatesParams{IfMatch: version}, selection))
 		if err != nil {
 			return err
 		}

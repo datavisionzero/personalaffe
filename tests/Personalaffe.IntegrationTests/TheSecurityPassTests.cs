@@ -243,12 +243,12 @@ public sealed class TheSecurityPassTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public void There_are_writes_in_all_four_applications_to_drive()
+    public void There_are_writes_in_every_application_to_drive()
     {
         // Without this, an epic that renamed a prefix would leave the theory
         // below with nothing to drive and a suite that passes by having no
         // subject.
-        foreach (var application in new[] { "scratchpad", "files", "knowledge", "tasks", "bookmarks" })
+        foreach (var application in new[] { "scratchpad", "files", "knowledge", "tasks", "bookmarks", "memory" })
         {
             Assert.Contains(
                 Contract().Where(operation => operation.Method is not ("GET" or "HEAD" or "OPTIONS")),
@@ -376,6 +376,7 @@ public sealed class TheSecurityPassTests(PostgresFixture postgres)
                     tasks = permission,
                     files = permission,
                     bookmarks = permission,
+                    long_term_memory = permission,
                 },
             },
             Token);
@@ -393,6 +394,7 @@ public sealed class TheSecurityPassTests(PostgresFixture postgres)
     private static bool Reaches(string path) =>
         path.StartsWith("/api/scratchpad", StringComparison.Ordinal)
         || path.StartsWith("/api/bookmarks", StringComparison.Ordinal)
+        || path.StartsWith("/api/memory", StringComparison.Ordinal)
         || path.StartsWith("/api/files", StringComparison.Ordinal)
         || path.StartsWith("/api/knowledge", StringComparison.Ordinal)
         || path.StartsWith("/api/tasks", StringComparison.Ordinal)

@@ -13,7 +13,8 @@ public sealed record Permissions(
     Permission Knowledge,
     Permission Tasks,
     Permission Files,
-    Permission Bookmarks = Permission.None)
+    Permission Bookmarks = Permission.None,
+    Permission LongTermMemory = Permission.None)
 {
     /// <summary>An agent that has been given nothing yet.</summary>
     public static Permissions None { get; } =
@@ -21,7 +22,7 @@ public sealed record Permissions(
 
     /// <summary>The owner's, which is everything, everywhere.</summary>
     public static Permissions Full { get; } =
-        new(Permission.ReadWrite, Permission.ReadWrite, Permission.ReadWrite, Permission.ReadWrite, Permission.ReadWrite);
+        new(Permission.ReadWrite, Permission.ReadWrite, Permission.ReadWrite, Permission.ReadWrite, Permission.ReadWrite, Permission.ReadWrite);
 
     /// <summary>The answer for one application.</summary>
     public Permission For(WorkspaceApplication application) => application switch
@@ -31,6 +32,7 @@ public sealed record Permissions(
         WorkspaceApplication.Tasks => Tasks,
         WorkspaceApplication.Files => Files,
         WorkspaceApplication.Bookmarks => Bookmarks,
+        WorkspaceApplication.LongTermMemory => LongTermMemory,
         _ => throw new ArgumentOutOfRangeException(
             nameof(application), application, "An application without a permission."),
     };

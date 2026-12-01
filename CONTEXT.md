@@ -35,6 +35,11 @@ _Avoid_: Document, Scratchpad entry
 A previous version of a knowledge page that can be recovered.
 _Avoid_: Backup
 
+**Long Term Memory**
+A workspace application where agents can store and recall durable decisions, preferences
+and facts on the owner’s behalf. Each memory entry has a stable topic key and can
+include references to the conversations it came from.
+
 **Task list**:
 A named, manually ordered collection of personal tasks.
 _Avoid_: Project, sprint

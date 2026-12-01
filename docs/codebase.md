@@ -9,6 +9,8 @@ what.
 marks what already exists and what is still only planned. A file that lands
 somewhere this does not describe means one of the two is wrong.
 
+Long Term Memory is implemented across the .NET domain, application, persistence and HTTP layers. Its CLI, MCP tools, dashboard figures and repository skill are described in the [Long Term Memory guide](long-term-memory.md).
+
 Status: the four .NET projects, the two test projects, the self-applying
 migrator, the health endpoints (PERSONAL-2), the checked-in contract and the
 problem document (PERSONAL-3), the web workspace with one screen (PERSONAL-4)

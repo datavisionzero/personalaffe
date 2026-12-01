@@ -40,9 +40,11 @@ func (g *globals) whoami(ctx context.Context) error {
 		return render.JSON(g.out(), me)
 	}
 
-	bookmarks := api.Permission("none")
-	if me.Permissions.Bookmarks != nil {
-		bookmarks = *me.Permissions.Bookmarks
+	permissionOrNone := func(value *api.Permission) api.Permission {
+		if value == nil {
+			return api.Permission("none")
+		}
+		return *value
 	}
 	out := g.out()
 	render.Field(out, 11, "kind", string(me.Kind))
@@ -64,7 +66,8 @@ func (g *globals) whoami(ctx context.Context) error {
 		{"knowledge", me.Permissions.Knowledge},
 		{"tasks", me.Permissions.Tasks},
 		{"files", me.Permissions.Files},
-		{"bookmarks", bookmarks},
+		{"bookmarks", permissionOrNone(me.Permissions.Bookmarks)},
+		{"long_term_memory", permissionOrNone(me.Permissions.LongTermMemory)},
 	} {
 		render.Field(out, 11, granted.application, string(granted.permission))
 	}

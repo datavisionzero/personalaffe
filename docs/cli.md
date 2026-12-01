@@ -6,12 +6,8 @@ reaches no database, no file volume and no other affe product, and it knows an
 instance only through the client generated from
 [`docs/api/openapi.json`](./api/openapi.json).
 
-**All five applications are here, and so is the question that reaches all of
-them.** Two verbs are the foundation's, three are the credential's, two are the
-workspace's, seven are the Scratchpad's (PERSONAL-E5), six are Files'
-(PERSONAL-E6), nine are Knowledge's (PERSONAL-E7), ten are Tasks' (PERSONAL-E8)
-and three are the workspace's own — one search, the home page, and the weather
-(PERSONAL-E9).
+The CLI covers all six applications. Workspace search and the agent's dedicated
+memory search are available through `pea search` and `pea memory search`.
 Everything else on this page — the ladders, the input rules, the exit codes — is
 the shape every later verb is written to, and it is here because it was settled
 in PERSONAL-5, before there was a second verb to settle it differently.
@@ -61,6 +57,10 @@ pea search            # find something in all four at once
 pea dashboard         # what is useful or pending, as the home page has it
 pea weather           # what it is doing where the owner said
 ```
+
+The `pea memory` commands and examples are in the
+[Long Term Memory guide](long-term-memory.md#cli-and-mcp-contract).
+It also describes how to use the repository skill with an agent.
 
 ## What it promises
 

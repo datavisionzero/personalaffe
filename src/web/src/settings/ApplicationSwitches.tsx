@@ -74,7 +74,7 @@ export function ApplicationSwitches({
   return (
     <section className="flex flex-col gap-4">
       <p className="text-muted-foreground max-w-prose text-sm text-balance">
-        A workspace is four applications and you can switch any of them off. What is in one is kept
+        You can switch any application off. What is in one is kept
         exactly as it is — switching it off hides it from this browser, the API and the CLI, and
         switching it on again brings it back untouched. Retention keeps running while an application
         is off: what is in the Trash still expires on the day it was going to.

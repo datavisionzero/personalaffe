@@ -35,6 +35,9 @@ public enum WorkspaceApplication
 
     /// <summary>Saved links in their own folder hierarchy.</summary>
     Bookmarks,
+
+    /// <summary>Durable topics captured by the owner’s agents.</summary>
+    LongTermMemory,
 }
 
 /// <summary>What a caller may do in one application.</summary>

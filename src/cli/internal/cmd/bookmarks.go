@@ -1,10 +1,7 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -32,28 +29,6 @@ func newBookmarks(g *globals) *cobra.Command {
 	return root
 }
 
-// The generated client builds every request. This small reader applies the same
-// transport/problem/version checks to its raw responses and always closes them.
-func bookmarkAnswer[T any](response *http.Response, err error) (T, string, error) {
-	var value T
-	if err != nil {
-		return value, "", client.Transport(err)
-	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		return value, "", client.Transport(err)
-	}
-	if err = client.Check(response, body); err != nil {
-		return value, "", err
-	}
-	if len(body) > 0 {
-		if err = json.Unmarshal(body, &value); err != nil {
-			return value, "", err
-		}
-	}
-	return value, response.Header.Get("ETag"), nil
-}
 func bookmarkID(value string) (*uuid.UUID, error) {
 	if value == "" || value == "root" || value == "unsorted" {
 		return nil, nil
@@ -124,7 +99,7 @@ func bookmarkList(g *globals, search bool) *cobra.Command {
 		if len(tags) > 0 {
 			tagFilter = &tags
 		}
-		result, _, err := bookmarkAnswer[api.BookmarksResponse](c.ListBookmarks(cmd.Context(), &api.ListBookmarksParams{Q: &query, Folder: parent, Favorites: &favorites, Unsorted: &unsorted, Sort: &sort, Limit: &limit, Offset: &offset, Tag: tagFilter, ReadLater: &readLater}))
+		result, _, err := client.ReadJSON[api.BookmarksResponse](c.ListBookmarks(cmd.Context(), &api.ListBookmarksParams{Q: &query, Folder: parent, Favorites: &favorites, Unsorted: &unsorted, Sort: &sort, Limit: &limit, Offset: &offset, Tag: tagFilter, ReadLater: &readLater}))
 		if err != nil {
 			return err
 		}
@@ -162,13 +137,13 @@ func bookmarkGet(g *globals, folder bool) *cobra.Command {
 			return err
 		}
 		if folder {
-			row, _, err := bookmarkAnswer[api.BookmarkFolderResponse](c.ReadBookmarkFolder(cmd.Context(), id, nil))
+			row, _, err := client.ReadJSON[api.BookmarkFolderResponse](c.ReadBookmarkFolder(cmd.Context(), id, nil))
 			if err != nil {
 				return err
 			}
 			return folderPrint(g, row, false)
 		}
-		row, _, err := bookmarkAnswer[api.BookmarkResponse](c.ReadBookmark(cmd.Context(), id, nil))
+		row, _, err := client.ReadJSON[api.BookmarkResponse](c.ReadBookmark(cmd.Context(), id, nil))
 		if err != nil {
 			return err
 		}
@@ -196,7 +171,7 @@ func bookmarkAdd(g *globals) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		row, _, err := bookmarkAnswer[api.BookmarkResponse](c.CreateBookmark(cmd.Context(), nil, api.BookmarkRequest{Title: &title, Url: &address, Description: &description, Folder: parent, Tags: &tags, ReadLater: &readLater}))
+		row, _, err := client.ReadJSON[api.BookmarkResponse](c.CreateBookmark(cmd.Context(), nil, api.BookmarkRequest{Title: &title, Url: &address, Description: &description, Folder: parent, Tags: &tags, ReadLater: &readLater}))
 		if err != nil {
 			return err
 		}
@@ -221,7 +196,7 @@ func bookmarkFolderAdd(g *globals) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		row, _, err := bookmarkAnswer[api.BookmarkFolderResponse](c.CreateBookmarkFolder(cmd.Context(), nil, api.BookmarkFolderRequest{Name: &args[0], Parent: target, Private: private}))
+		row, _, err := client.ReadJSON[api.BookmarkFolderResponse](c.CreateBookmarkFolder(cmd.Context(), nil, api.BookmarkFolderRequest{Name: &args[0], Parent: target, Private: private}))
 		if err != nil {
 			return err
 		}
@@ -241,7 +216,7 @@ func bookmarkFolders(g *globals) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		result, _, err := bookmarkAnswer[api.BookmarkFoldersResponse](c.ListBookmarkFolders(cmd.Context(), &api.ListBookmarkFoldersParams{Limit: &limit, Offset: &offset}))
+		result, _, err := client.ReadJSON[api.BookmarkFoldersResponse](c.ListBookmarkFolders(cmd.Context(), &api.ListBookmarkFoldersParams{Limit: &limit, Offset: &offset}))
 		if err != nil {
 			return err
 		}
@@ -293,7 +268,7 @@ func bookmarkEdit(g *globals, folder, move bool) *cobra.Command {
 			return err
 		}
 		if folder {
-			row, version, err := bookmarkAnswer[api.BookmarkFolderResponse](c.ReadBookmarkFolder(cmd.Context(), id, nil))
+			row, version, err := client.ReadJSON[api.BookmarkFolderResponse](c.ReadBookmarkFolder(cmd.Context(), id, nil))
 			if err != nil {
 				return err
 			}
@@ -309,13 +284,13 @@ func bookmarkEdit(g *globals, folder, move bool) *cobra.Command {
 			if cmd.Flags().Changed("private") {
 				row.Private = private
 			}
-			changed, _, err := bookmarkAnswer[api.BookmarkFolderResponse](c.ChangeBookmarkFolder(cmd.Context(), id, &api.ChangeBookmarkFolderParams{IfMatch: held}, api.BookmarkFolderRequest{Name: &row.Name, Parent: row.Parent, Private: row.Private}))
+			changed, _, err := client.ReadJSON[api.BookmarkFolderResponse](c.ChangeBookmarkFolder(cmd.Context(), id, &api.ChangeBookmarkFolderParams{IfMatch: held}, api.BookmarkFolderRequest{Name: &row.Name, Parent: row.Parent, Private: row.Private}))
 			if err != nil {
 				return err
 			}
 			return folderPrint(g, changed, true)
 		}
-		row, version, err := bookmarkAnswer[api.BookmarkResponse](c.ReadBookmark(cmd.Context(), id, nil))
+		row, version, err := client.ReadJSON[api.BookmarkResponse](c.ReadBookmark(cmd.Context(), id, nil))
 		if err != nil {
 			return err
 		}
@@ -340,7 +315,7 @@ func bookmarkEdit(g *globals, folder, move bool) *cobra.Command {
 		if cmd.Flags().Changed("folder") {
 			row.Folder = target
 		}
-		changed, _, err := bookmarkAnswer[api.BookmarkResponse](c.ChangeBookmark(cmd.Context(), id, &api.ChangeBookmarkParams{IfMatch: held}, api.BookmarkRequest{Title: &row.Title, Url: &row.Url, Description: &row.Description, Folder: row.Folder, Tags: &row.Tags, ReadLater: &row.ReadLater}))
+		changed, _, err := client.ReadJSON[api.BookmarkResponse](c.ChangeBookmark(cmd.Context(), id, &api.ChangeBookmarkParams{IfMatch: held}, api.BookmarkRequest{Title: &row.Title, Url: &row.Url, Description: &row.Description, Folder: row.Folder, Tags: &row.Tags, ReadLater: &row.ReadLater}))
 		if err != nil {
 			return err
 		}
@@ -375,20 +350,20 @@ func bookmarkRemove(g *globals, folder bool) *cobra.Command {
 		}
 		if folder {
 			if held == "" {
-				_, held, err = bookmarkAnswer[api.BookmarkFolderResponse](c.ReadBookmarkFolder(cmd.Context(), id, nil))
+				_, held, err = client.ReadJSON[api.BookmarkFolderResponse](c.ReadBookmarkFolder(cmd.Context(), id, nil))
 				if err != nil {
 					return err
 				}
 			}
-			_, _, err = bookmarkAnswer[any](c.DeleteBookmarkFolder(cmd.Context(), id, &api.DeleteBookmarkFolderParams{IfMatch: held}))
+			_, _, err = client.ReadJSON[any](c.DeleteBookmarkFolder(cmd.Context(), id, &api.DeleteBookmarkFolderParams{IfMatch: held}))
 		} else {
 			if held == "" {
-				_, held, err = bookmarkAnswer[api.BookmarkResponse](c.ReadBookmark(cmd.Context(), id, nil))
+				_, held, err = client.ReadJSON[api.BookmarkResponse](c.ReadBookmark(cmd.Context(), id, nil))
 				if err != nil {
 					return err
 				}
 			}
-			_, _, err = bookmarkAnswer[any](c.DeleteBookmark(cmd.Context(), id, &api.DeleteBookmarkParams{IfMatch: held}))
+			_, _, err = client.ReadJSON[any](c.DeleteBookmark(cmd.Context(), id, &api.DeleteBookmarkParams{IfMatch: held}))
 		}
 		if err == nil {
 			fmt.Fprintln(g.env.Stderr, "pea: moved to Trash; restore with pea trash restore bookmarks", id)
@@ -418,12 +393,12 @@ func bookmarkFavorite(g *globals, favorite bool) *cobra.Command {
 			return err
 		}
 		if held == "" {
-			_, held, err = bookmarkAnswer[api.BookmarkResponse](c.ReadBookmark(cmd.Context(), id, nil))
+			_, held, err = client.ReadJSON[api.BookmarkResponse](c.ReadBookmark(cmd.Context(), id, nil))
 			if err != nil {
 				return err
 			}
 		}
-		row, _, err := bookmarkAnswer[api.BookmarkResponse](c.FavoriteBookmark(cmd.Context(), id, &api.FavoriteBookmarkParams{IfMatch: held}, api.FavoriteBookmarkRequest{Favorite: favorite, After: neighbor}))
+		row, _, err := client.ReadJSON[api.BookmarkResponse](c.FavoriteBookmark(cmd.Context(), id, &api.FavoriteBookmarkParams{IfMatch: held}, api.FavoriteBookmarkRequest{Favorite: favorite, After: neighbor}))
 		if err != nil {
 			return err
 		}
@@ -440,7 +415,7 @@ func bookmarkTags(g *globals) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		tags, _, err := bookmarkAnswer[[]api.BookmarkTagCount](c.ListBookmarkTags(cmd.Context(), nil))
+		tags, _, err := client.ReadJSON[[]api.BookmarkTagCount](c.ListBookmarkTags(cmd.Context(), nil))
 		if err != nil {
 			return err
 		}
@@ -478,12 +453,12 @@ func bookmarkReading(g *globals, later bool) *cobra.Command {
 			return err
 		}
 		if held == "" {
-			_, held, err = bookmarkAnswer[api.BookmarkResponse](c.ReadBookmark(cmd.Context(), id, nil))
+			_, held, err = client.ReadJSON[api.BookmarkResponse](c.ReadBookmark(cmd.Context(), id, nil))
 			if err != nil {
 				return err
 			}
 		}
-		row, _, err := bookmarkAnswer[api.BookmarkResponse](c.MarkBookmarkReading(cmd.Context(), id, &api.MarkBookmarkReadingParams{IfMatch: held}, api.BookmarkReadingRequest{ReadLater: later, QueuedAt: restored}))
+		row, _, err := client.ReadJSON[api.BookmarkResponse](c.MarkBookmarkReading(cmd.Context(), id, &api.MarkBookmarkReadingParams{IfMatch: held}, api.BookmarkReadingRequest{ReadLater: later, QueuedAt: restored}))
 		if err != nil {
 			return err
 		}

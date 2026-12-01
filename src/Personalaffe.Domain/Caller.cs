@@ -103,7 +103,7 @@ public sealed record Caller
                     : $"This access does not reach {Named(application)}.");
 
     private static string Named(WorkspaceApplication application) =>
-        application.ToString().ToLowerInvariant();
+        System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(application.ToString());
 
     /// <summary>
     /// The owner, or a refusal. What this guards is everything an agent is

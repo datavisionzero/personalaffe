@@ -1,4 +1,5 @@
 using Personalaffe.Application.Acts.Bookmarks;
+using Personalaffe.Application.Acts.Memory;
 using Personalaffe.Application.Ports;
 using Personalaffe.Domain;
 using Personalaffe.Domain.Dashboard;
@@ -47,7 +48,8 @@ public sealed record TheDashboard(
     IReadOnlyList<RecentPage>? Knowledge,
     IReadOnlyList<TheLatestEntry>? Scratchpad,
     IReadOnlyList<RecentFile>? Files,
-    IReadOnlyList<SavedBookmark>? Bookmarks = null);
+    IReadOnlyList<SavedBookmark>? Bookmarks = null,
+    MemoryStats? LongTermMemory = null);
 
 /// <summary>
 /// What is useful or pending right now (VISION §6.1).
@@ -80,7 +82,8 @@ public sealed class ReadTheDashboard(
     IDashboardTiles tiles,
     IDashboard dashboard,
     ReachingAnApplication reaching,
-    BookmarkActs bookmarks)
+    BookmarkActs bookmarks,
+    IMemoryStore memory)
 {
     /// <summary>
     /// How many rows a tile carries. Small on purpose: a tile answers "what is
@@ -124,6 +127,9 @@ public sealed class ReadTheDashboard(
                 : null,
             Drawn(drawn, DashboardTile.Bookmarks)
                 ? await bookmarks.HomeAsync(Rows, cancellationToken)
+                : null,
+            Drawn(drawn, DashboardTile.LongTermMemory)
+                ? await memory.StatsAsync(cancellationToken)
                 : null);
     }
 

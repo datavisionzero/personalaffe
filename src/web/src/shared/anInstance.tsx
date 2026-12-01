@@ -205,6 +205,7 @@ export function theDashboard(
     knowledge?: unknown[] | null;
     scratchpad?: unknown[] | null;
     files?: unknown[] | null;
+    long_term_memory?: unknown;
   } = {},
 ): Answer {
   return {
@@ -218,6 +219,7 @@ export function theDashboard(
       tasks: overrides.tasks === undefined ? [] : overrides.tasks,
       knowledge: overrides.knowledge === undefined ? [] : overrides.knowledge,
       scratchpad: overrides.scratchpad === undefined ? [] : overrides.scratchpad,
+      long_term_memory: overrides.long_term_memory ?? null,
       files: overrides.files === undefined ? [] : overrides.files,
     },
   };

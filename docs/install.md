@@ -14,6 +14,7 @@ If you have a checkout and want to run it from source instead, that is the
 | --- | --- |
 | **The image** | `ghcr.io/datavisionzero/personalaffe:<version>`, for `linux/amd64`. It carries the API and the web application; one container serves both. |
 | **`pea`** | The console client, for macOS and Linux on AMD64, as `pea_<version>_<os>_<arch>.tar.gz` with the licence beside the binary. |
+| **`personalaffe-long-term-memory.tar.gz`** | The agent skill for capturing, reviewing and recalling memory. See the [Long Term Memory guide](long-term-memory.md). |
 | **`SHA256SUMS`** | One checksum per archive. |
 | **`docker-compose.yml`** and **`env.example`** | What an installation is made of, attached so that installing needs no checkout. |
 | **`restore.sh`** | The way back: it puts a backup into the installation it is run beside. |
@@ -33,7 +34,7 @@ purpose, and not what `:latest` points at.
 ### 1. The two files
 
 ```sh
-version=0.1.0                     # the release you are installing
+version=0.9.0                     # the release you are installing
 
 curl -LO "https://github.com/datavisionzero/personalaffe/releases/download/v$version/docker-compose.yml"
 curl -LO "https://github.com/datavisionzero/personalaffe/releases/download/v$version/env.example"
@@ -46,7 +47,7 @@ its default and what it is for. Two of them matter now:
 
 ```sh
 POSTGRES_PASSWORD=…               # openssl rand -base64 33
-PERSONALAFFE_IMAGE=ghcr.io/datavisionzero/personalaffe:0.1.0
+PERSONALAFFE_IMAGE=ghcr.io/datavisionzero/personalaffe:0.9.0
 ```
 
 **No secret in this product has a default.** An instance whose database password
@@ -108,7 +109,7 @@ what counts as activity and how password fallback works.
 the instance; it belongs where you are.
 
 ```sh
-version=0.1.0
+version=0.9.0
 platform=darwin_amd64             # or linux_amd64
 base="https://github.com/datavisionzero/personalaffe/releases/download/v$version"
 

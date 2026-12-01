@@ -14,8 +14,8 @@ import (
 func newApplications(g *globals) *cobra.Command {
 	list := &cobra.Command{
 		Use:   "applications",
-		Short: "The four applications, which are switched on, and what this credential reaches.",
-		Long: "A workspace is four applications and the owner can switch each of them off\n" +
+		Short: "List applications, their switches and the permissions of this credential.",
+		Long: "The owner can switch each workspace application on or off\n" +
 			"(docs/api.md). This says which are on and what this credential may do in\n" +
 			"each, which is the answer to why an operation was refused.\n\n" +
 			"There is no verb here that switches one. That is the owner's alone and pea\n" +

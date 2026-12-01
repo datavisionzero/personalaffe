@@ -67,6 +67,7 @@ public static class InfrastructureServices
         services.AddScoped<BookmarkSearch>();
         services.AddScoped<IBookmarks, Persistence.Bookmarks>();
         services.AddScoped<IBookmarkActivity, BookmarkActivity>();
+        services.AddScoped<IMemoryStore, MemoryStore>();
         services.AddScoped<IPages, Pages>();
         services.AddScoped<ITasks, Persistence.Tasks>();
 
@@ -94,6 +95,7 @@ public static class InfrastructureServices
         services.AddScoped<ITrash, FilesTrash>();
         services.AddScoped<ITrash, KnowledgeTrash>();
         services.AddScoped<ITrash, TasksTrash>();
+        services.AddScoped<ITrash, MemoryTrash>();
 
         // The one thing in this layer that is not the database. It holds no
         // per-request state — a path and a logger — so it is registered once.

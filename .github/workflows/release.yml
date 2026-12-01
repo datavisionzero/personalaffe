@@ -288,6 +288,8 @@ jobs:
           # to be uploaded at all. Both were found by the first candidate, which
           # is what candidates are for (docs/install.md).
           cp deploy/.env.example dist/env.example
+          tar -czf dist/personalaffe-long-term-memory.tar.gz --transform='s,^LICENSE$,personalaffe-long-term-memory/LICENSE,' \
+            LICENSE -C .agents/skills personalaffe-long-term-memory
 
           # The way back, beside the thing that goes wrong: an operator who
           # installed this the documented way has no checkout to find it in, and
@@ -298,7 +300,7 @@ jobs:
           # And a checksum for every one of them, not only for the archives: a
           # script somebody downloads and runs against their own instance is the
           # asset most worth being able to check.
-          cd dist && sha256sum docker-compose.yml env.example restore.sh LICENSE >> SHA256SUMS
+          cd dist && sha256sum docker-compose.yml env.example restore.sh LICENSE personalaffe-long-term-memory.tar.gz >> SHA256SUMS
           cat SHA256SUMS
           ls -l
 
@@ -313,6 +315,11 @@ jobs:
 
           {
             cat <<NOTES
+          ## Agent skill
+
+          Extract the attached \`personalaffe-long-term-memory.tar.gz\` in your agent’s skills directory.
+          [Capture and recall examples](https://github.com/${{ github.repository }}/blob/${GITHUB_REF_NAME}/docs/long-term-memory.md).
+
           ## Installing it
 
           \`\`\`sh

@@ -14,6 +14,7 @@ internal sealed class WorkspaceTool
     [
         "ReadVersion", "ReadAppearance", "ReadMe", "ReadApplications", "ReadDashboard", "ReadWeather",
         "Search", "ReadTrash", "RestoreFromTrash",
+        "SearchMemories", "ReadMemory", "CreateMemory", "UpdateMemory", "DeleteMemory", "ReadMemoryStats",
         "ReadScratchpad", "ReadEntry", "CaptureEntry", "RewriteEntry", "DiscardEntry",
         "ReadTree", "ReadPage", "WritePage", "RewritePage", "PinPage", "DiscardPage", "ReadPageBacklinks",
         "ReadHistory", "ReadOldVersion", "RecoverRevision", "ExportKnowledge",

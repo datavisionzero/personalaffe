@@ -89,6 +89,13 @@ namespace Personalaffe.Infrastructure.Persistence.Migrations
                                 .HasColumnType("text")
                                 .HasColumnName("knowledge");
 
+                            b1.Property<string>("LongTermMemory")
+                                .IsRequired()
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("text")
+                                .HasDefaultValue("none")
+                                .HasColumnName("long_term_memory");
+
                             b1.Property<string>("Scratchpad")
                                 .IsRequired()
                                 .HasColumnType("text")
@@ -114,6 +121,8 @@ namespace Personalaffe.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_agent_access_files", "files in ('none', 'read', 'read_write')");
 
                             t.HasCheckConstraint("ck_agent_access_knowledge", "knowledge in ('none', 'read', 'read_write')");
+
+                            t.HasCheckConstraint("ck_agent_access_long_term_memory", "long_term_memory in ('none', 'read', 'read_write')");
 
                             t.HasCheckConstraint("ck_agent_access_scratchpad", "scratchpad in ('none', 'read', 'read_write')");
 
@@ -216,6 +225,12 @@ namespace Personalaffe.Infrastructure.Persistence.Migrations
                         new
                         {
                             Application = "bookmarks",
+                            Enabled = true,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Application = "long_term_memory",
                             Enabled = true,
                             UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
                         });
@@ -522,6 +537,12 @@ namespace Personalaffe.Infrastructure.Persistence.Migrations
                             Tile = "bookmarks",
                             Shown = true,
                             UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Tile = "long_term_memory",
+                            Shown = true,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
                         });
                 });
 
@@ -762,6 +783,77 @@ namespace Personalaffe.Infrastructure.Persistence.Migrations
                             Singleton = true,
                             UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
                         });
+                });
+
+            modelBuilder.Entity("Personalaffe.Domain.Memory.MemoryEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("topic_key");
+
+                    b.Property<NpgsqlTsVector>("SearchVector")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tsvector")
+                        .HasColumnName("search_vector")
+                        .HasComputedColumnSql("setweight(to_tsvector('simple', regexp_replace(coalesce(topic_key, ''), '[^[:alnum:]]+', ' ', 'g')), 'A') || setweight(to_tsvector('simple', regexp_replace(coalesce(title, ''), '[^[:alnum:]]+', ' ', 'g')), 'A') || setweight(to_tsvector('simple', regexp_replace(coalesce(tag_text, ''), '[^[:alnum:]]+', ' ', 'g')), 'A') || setweight(to_tsvector('simple', coalesce(body, '')), 'B')", true);
+
+                    b.PrimitiveCollection<string[]>("Sources")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("sources");
+
+                    b.Property<string>("TagText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("tag_text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_memory_entries");
+
+                    b.HasIndex("DeletedAt")
+                        .HasFilter("deleted_at is not null");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasDatabaseName("ux_memory_entries_key");
+
+                    b.HasIndex("SearchVector")
+                        .HasDatabaseName("ix_memory_entries_search");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "gin");
+
+                    b.ToTable("memory_entries", (string)null);
                 });
 
             modelBuilder.Entity("Personalaffe.Domain.Owner", b =>
@@ -1469,6 +1561,38 @@ namespace Personalaffe.Infrastructure.Persistence.Migrations
 
                     b.Navigation("By")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Personalaffe.Domain.Memory.MemoryEntry", b =>
+                {
+                    b.OwnsOne("Personalaffe.Domain.Actor", "DeletedBy", b1 =>
+                        {
+                            b1.Property<Guid>("MemoryEntryId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("deleted_by_id");
+
+                            b1.Property<string>("Kind")
+                                .IsRequired()
+                                .HasColumnType("text")
+                                .HasColumnName("deleted_by_kind");
+
+                            b1.Property<string>("Name")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("deleted_by_name");
+
+                            b1.HasKey("MemoryEntryId");
+
+                            b1.ToTable("memory_entries");
+
+                            b1.WithOwner()
+                                .HasForeignKey("MemoryEntryId");
+                        });
+
+                    b.Navigation("DeletedBy");
                 });
 
             modelBuilder.Entity("Personalaffe.Domain.RecoveryCode", b =>

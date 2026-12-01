@@ -3,11 +3,12 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/spf13/cobra"
 	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/spf13/cobra"
 
 	"github.com/datavisionzero/personalaffe/src/cli/internal/api"
 	"github.com/datavisionzero/personalaffe/src/cli/internal/client"
@@ -16,8 +17,8 @@ import (
 	"github.com/datavisionzero/personalaffe/src/cli/internal/render"
 )
 
-// applications is the closed set of four, in the order CONTEXT.md lists them.
-var applications = []string{"scratchpad", "knowledge", "tasks", "files", "bookmarks"}
+var searchableApplications = []string{"scratchpad", "knowledge", "tasks", "files", "bookmarks"}
+var trashApplications = append(slices.Clone(searchableApplications), "long_term_memory")
 
 func newTrash(g *globals) *cobra.Command {
 	trash := &cobra.Command{
@@ -52,7 +53,7 @@ func newTrashList(g *globals) *cobra.Command {
 	}
 
 	list.Flags().StringVar(&application, "application", "",
-		"one of "+strings.Join(applications, ", ")+"; all of them by default")
+		"one of "+strings.Join(trashApplications, ", ")+"; all of them by default")
 	list.Flags().IntVar(&limit, "limit", 0, "at most this many entries")
 
 	return list
@@ -93,7 +94,7 @@ func (g *globals) trashList(ctx context.Context, application string, limit int) 
 
 	params := &api.ReadTrashParams{}
 	if application != "" {
-		chosen, err := namedApplication(application)
+		chosen, err := namedApplication(application, trashApplications)
 		if err != nil {
 			return err
 		}
@@ -140,7 +141,7 @@ func (g *globals) trashList(ctx context.Context, application string, limit int) 
 }
 
 func (g *globals) trashRestore(ctx context.Context, application, id, name, ifMatch string) error {
-	chosen, err := namedApplication(application)
+	chosen, err := namedApplication(application, trashApplications)
 	if err != nil {
 		return err
 	}
@@ -247,9 +248,9 @@ func readTrash(
 }
 
 // namedApplication refuses a word outside the set here rather than sending it,
-// so that a typo is exit 2 with the four words in it instead of a round trip
+// so that a typo is exit 2 with the supported names instead of a round trip
 // and a 400.
-func namedApplication(word string) (string, error) {
+func namedApplication(word string, applications []string) (string, error) {
 	for _, application := range applications {
 		if word == application {
 			return application, nil
@@ -283,7 +284,7 @@ func parseID(id string) (openapi_types.UUID, error) {
 	parsed, err := uuid.Parse(id)
 	if err != nil {
 		return openapi_types.UUID{}, &config.UsageError{
-			Message: fmt.Sprintf("%q is not an id; `pea trash list` prints them.", id),
+			Message: fmt.Sprintf("%q is not a valid entry ID (UUID).", id),
 		}
 	}
 

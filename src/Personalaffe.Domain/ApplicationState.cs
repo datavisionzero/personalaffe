@@ -78,7 +78,7 @@ public sealed class ApplicationState
         // The word rather than the value: an extension member is read by a
         // client, and the four names are one word each, so the spelling here is
         // the spelling the contract uses everywhere else.
-        var named = application.ToString().ToLowerInvariant();
+        var named = System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(application.ToString());
 
         return new Refusal(
             RefusalCode.Disabled,

@@ -1,12 +1,12 @@
 # personalaffe
 
 A private workspace belonging to one person: a Scratchpad, a Knowledge base,
-Tasks, Files and Bookmarks, reachable from a browser, from an HTTP API and from a console.
+Tasks, Files, Bookmarks and Long Term Memory, reachable from a browser, from an HTTP API and from a console.
 [`VISION.md`](VISION.md) says what it is and what it deliberately is not;
 [`CONTEXT.md`](CONTEXT.md) is the language it uses;
 [`docs/mvp-plan.md`](docs/mvp-plan.md) says in what order it is built.
 
-> **All five applications work.** What exists is
+> **All six applications work.** What exists is
 > the foundation of PERSONAL-E1 — a .NET host, a PostgreSQL schema that migrates
 > itself, a checked-in HTTP contract, and a web application and a CLI that read
 > it — and the door of PERSONAL-E2: an instance is claimed once by its one
@@ -99,6 +99,11 @@ Streamable HTTP. Add that URL in Claude Desktop, Claude Code or Codex, sign in
 with your Personalaffe account and approve the applications the client may use.
 The workspace hosts the OAuth flow. See
 [Connecting a remote MCP client](docs/operations.md#connecting-a-remote-mcp-client).
+
+The [Long Term Memory guide](docs/long-term-memory.md) describes a separate
+agent memory store, its CLI and MCP interfaces, and the dashboard storage figures.
+The [repository skill](.agents/skills/personalaffe-long-term-memory/SKILL.md)
+recognises “long term memory” for capture, session review and recall.
 
 ## Prerequisites
 

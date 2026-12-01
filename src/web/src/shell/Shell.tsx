@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState, type ReactElement } from "react";
 import { Link, Route, Routes, useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { LongTermMemory } from "@/memory/LongTermMemory";
 import { Bookmarks } from "@/bookmarks/Bookmarks";
 import { BookmarkPrivacyProvider, PrivateSwitch } from "@/bookmarks/privacy";
 import { useBookmarkPrivacy } from "@/bookmarks/useBookmarkPrivacy";
@@ -210,6 +211,7 @@ function Frame({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
  * is a better answer than the empty state this used to fall back to.
  */
 const screens: Record<Application["name"], () => ReactElement> = {
+  long_term_memory: () => <LongTermMemory />,
   bookmarks: () => <Bookmarks />,
   scratchpad: () => <Scratchpad />,
   files: () => <Files />,

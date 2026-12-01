@@ -103,6 +103,8 @@ export function useSettled(typed: string, after = 200): string {
  */
 export function addressOf(found: Found): string {
   switch (found.application) {
+    case "long_term_memory":
+      return `/memory/${found.id}`;
     case "bookmarks":
       return `/bookmarks/manage?selected=${found.id}`;
     case "knowledge":

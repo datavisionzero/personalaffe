@@ -114,6 +114,8 @@ public sealed class PersonalaffeDbContext(DbContextOptions<PersonalaffeDbContext
     /// </summary>
     public DbSet<Page> Pages => Set<Page>();
 
+    public DbSet<Domain.Memory.MemoryEntry> Memories => Set<Domain.Memory.MemoryEntry>();
+
     /// <summary>
     /// What those pages used to say (<see cref="PageRevision"/>). A revision has
     /// no state of its own: it goes wherever its page goes.

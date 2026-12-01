@@ -61,6 +61,20 @@ describe("the home page", () => {
     );
   });
 
+  it("shows database and text usage separately and links to the largest entries", async () => {
+    home(theDashboard({ long_term_memory: {
+      allocated_bytes: 32768, active_content_bytes: 2000, active_count: 3,
+      trash_content_bytes: 80, trash_count: 2,
+      largest: [{ id: aPage.id, title: "Backup policy", content_bytes: 1024 }],
+    } }));
+    renderAt("/", <Shell me={theOwner} onSignedOut={() => undefined} />);
+    const memory = within(await screen.findByRole("region", { name: "Long Term Memory" }));
+    expect(memory.getByText("32 KiB")).toBeInTheDocument();
+    expect(memory.getByText(/3 entries/)).toBeInTheDocument();
+    expect(memory.getByText("80 B · 2 entries")).toBeInTheDocument();
+    expect(memory.getByRole("link", { name: /Backup policy/ })).toHaveAttribute("href", `/memory/${aPage.id}`);
+  });
+
   it("tells a drawn tile that is empty from a tile that is not drawn", async () => {
     // `[]` against `null` — the instance's two different answers, and the two a
     // person has to be able to tell apart: "there is nothing in it" against "I

@@ -67,6 +67,8 @@ public sealed class SearchTheWorkspace(
         var who = caller.Caller;
 
         var candidates = Enum.GetValues<WorkspaceApplication>()
+            // Agent recall is explicitly scoped to the memory search.
+            .Where(application => application != WorkspaceApplication.LongTermMemory)
             .Where(application => only is null || application == only)
             .Where(application => who.Permissions.MayRead(application))
             .ToArray();

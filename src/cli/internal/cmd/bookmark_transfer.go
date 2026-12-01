@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/datavisionzero/personalaffe/src/cli/internal/api"
+	"github.com/datavisionzero/personalaffe/src/cli/internal/client"
 	"github.com/datavisionzero/personalaffe/src/cli/internal/config"
 	"github.com/datavisionzero/personalaffe/src/cli/internal/render"
 	"github.com/spf13/cobra"
@@ -49,7 +50,7 @@ func bookmarkImport(g *globals) *cobra.Command {
 		body := api.BookmarkImportRequest{Html: &html, Folder: target}
 		if confirm {
 			body.PreviewHash = &hash
-			result, _, err := bookmarkAnswer[api.BookmarkImportResult](c.ImportBookmarks(cmd.Context(), nil, body))
+			result, _, err := client.ReadJSON[api.BookmarkImportResult](c.ImportBookmarks(cmd.Context(), nil, body))
 			if err != nil {
 				return err
 			}
@@ -59,7 +60,7 @@ func bookmarkImport(g *globals) *cobra.Command {
 			fmt.Fprintf(g.out(), "imported=%d\tfolders=%d\tskipped_duplicates=%d\trejected=%d\n", result.ImportedBookmarks, result.CreatedFolders, result.SkippedDuplicates, len(result.Rejected))
 			return nil
 		}
-		result, _, err := bookmarkAnswer[api.BookmarkImportPreview](c.PreviewBookmarkImport(cmd.Context(), nil, body))
+		result, _, err := client.ReadJSON[api.BookmarkImportPreview](c.PreviewBookmarkImport(cmd.Context(), nil, body))
 		if err != nil {
 			return err
 		}
@@ -96,7 +97,7 @@ func bookmarkExport(g *globals) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		result, _, err := bookmarkAnswer[api.BookmarkExport](c.ExportBookmarks(cmd.Context(), &api.ExportBookmarksParams{Folder: target, IncludePrivate: &private}))
+		result, _, err := client.ReadJSON[api.BookmarkExport](c.ExportBookmarks(cmd.Context(), &api.ExportBookmarksParams{Folder: target, IncludePrivate: &private}))
 		if err != nil {
 			return err
 		}

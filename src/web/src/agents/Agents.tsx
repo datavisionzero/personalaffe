@@ -10,7 +10,7 @@ import { refusal } from "@/session/useSession";
 type Agent = Schemas["AgentResponse"];
 type Granted = Schemas["Permissions"];
 
-const nothing: Granted = { scratchpad: "none", knowledge: "none", tasks: "none", files: "none", bookmarks: "none" };
+const nothing: Granted = { scratchpad: "none", knowledge: "none", tasks: "none", files: "none", bookmarks: "none", long_term_memory: "none" };
 
 /**
  * Agent access: what the owner has let in, and what each of them reaches.

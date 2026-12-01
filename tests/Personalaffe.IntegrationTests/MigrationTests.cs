@@ -63,6 +63,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
     }
 
     [Theory]
+    [InlineData("memory_entries")]
     [InlineData("pages")]
     [InlineData("tasks")]
     [InlineData("scratchpad_entries")]
@@ -197,7 +198,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
             TokenSecret.HashOf(agentSecret), written, TestContext.Current.CancellationToken);
         Assert.NotNull(existingAgent);
         Assert.Equal(agent.Id, existingAgent.Id);
-        Assert.Equal(Permissions.Full, existingAgent.Permissions);
+        Assert.Equal(Permissions.Full with { LongTermMemory = Permission.None }, existingAgent.Permissions);
         Assert.False(existingAgent.Revoked);
 
         var existingSession = await afterwards.BrowserSessions.SingleAsync(

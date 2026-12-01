@@ -27,6 +27,7 @@ public sealed class AgentAccessConfiguration : IEntityTypeConfiguration<AgentAcc
             table.HasCheckConstraint("ck_agent_access_knowledge", $"knowledge {Allowed}");
             table.HasCheckConstraint("ck_agent_access_tasks", $"tasks {Allowed}");
             table.HasCheckConstraint("ck_agent_access_files", $"files {Allowed}");
+            table.HasCheckConstraint("ck_agent_access_long_term_memory", $"long_term_memory {Allowed}");
             table.HasCheckConstraint("ck_agent_access_bookmarks", $"bookmarks {Allowed}");
         });
 
@@ -57,6 +58,11 @@ public sealed class AgentAccessConfiguration : IEntityTypeConfiguration<AgentAcc
             permissions.Property(granted => granted.Tasks)
                 .HasColumnName("tasks")
                 .HasConversion(new SnakeCaseEnumConverter<Permission>())
+                .IsRequired();
+            permissions.Property(granted => granted.LongTermMemory)
+                .HasColumnName("long_term_memory")
+                .HasConversion(new SnakeCaseEnumConverter<Permission>())
+                .HasDefaultValue(Permission.None)
                 .IsRequired();
             permissions.Property(granted => granted.Bookmarks)
                 .HasColumnName("bookmarks")

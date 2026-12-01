@@ -14,6 +14,7 @@ using Personalaffe.Application.Acts.Appearance;
 using Personalaffe.Application.Acts.Dashboard;
 using Personalaffe.Application.Acts.Files;
 using Personalaffe.Application.Acts.Knowledge;
+using Personalaffe.Application.Acts.Memory;
 using Personalaffe.Application.Acts.Scratchpad;
 using Personalaffe.Application.Acts.Search;
 using Personalaffe.Application.Acts.Tasks;
@@ -177,6 +178,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 // is a list somebody wrote, and an act that is not on it is not reachable by
 // accident.
 builder.Services.AddScoped<BookmarkActs>();
+builder.Services.AddScoped<MemoryActs>();
 builder.Services.AddScoped<ReadSetupState>();
 builder.Services.AddScoped<SetUpTheInstance>();
 builder.Services.AddScoped<AuthenticateCaller>();
@@ -460,6 +462,7 @@ api.MapFiles();
 api.MapKnowledge();
 api.MapTasks();
 api.MapBookmarks();
+api.MapMemory();
 api.MapSearch();
 api.MapDashboard();
 api.MapWeather();

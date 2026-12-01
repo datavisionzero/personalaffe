@@ -28,7 +28,7 @@ public sealed class ApplicationSwitchTests(PostgresFixture postgres)
 
         var items = await Applications(owner);
 
-        Assert.Equal(["bookmarks", "files", "knowledge", "scratchpad", "tasks"], items.Select(Named).Order());
+        Assert.Equal(["bookmarks", "files", "knowledge", "long_term_memory", "scratchpad", "tasks"], items.Select(Named).Order());
         Assert.All(items, item => Assert.True(item!["enabled"]!.GetValue<bool>()));
 
         // The owner's permission is everything, everywhere, and the switch says
@@ -88,7 +88,8 @@ public sealed class ApplicationSwitchTests(PostgresFixture postgres)
 
         // All four, whatever it may reach: the set is in the contract, and the
         // permission beside each is what tells the agent why it was refused.
-        Assert.Equal(5, items.Count);
+        Assert.Equal(6, items.Count);
+        Assert.Equal("none", PermissionFor(items, "long_term_memory"));
         Assert.Equal("none", PermissionFor(items, "bookmarks"));
         Assert.Equal("read_write", PermissionFor(items, "knowledge"));
         Assert.Equal("read", PermissionFor(items, "files"));

@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Personalaffe.Domain;
@@ -50,9 +52,47 @@ public sealed class McpTransportTests(PostgresFixture postgres)
         Assert.Equal(true, stale.IsError);
         Assert.Equal("/problems/stale", stale.StructuredContent!.Value.GetProperty("data").GetProperty("type").GetString());
 
+        var memoryDenied = await mcp.CallToolAsync("read_memory_stats", cancellationToken: ct);
+        Assert.Equal(true, memoryDenied.IsError);
+        Assert.Equal("/problems/forbidden", memoryDenied.StructuredContent!.Value.GetProperty("data").GetProperty("type").GetString());
+        var dashboard = await mcp.CallToolAsync("read_dashboard", cancellationToken: ct);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, dashboard.StructuredContent!.Value.GetProperty("data").GetProperty("long_term_memory").ValueKind);
+
         var denied = await mcp.CallToolAsync("read_lists", cancellationToken: ct);
         Assert.Equal(true, denied.IsError);
         Assert.Equal("/problems/forbidden", denied.StructuredContent!.Value.GetProperty("data").GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task Memory_captured_over_MCP_is_searchable_over_HTTP_with_only_a_memory_grant()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var issuer = await McpTestIssuer.CreateAsync(postgres,
+            Permissions.None with { LongTermMemory = Permission.ReadWrite }, ct);
+        using var http = issuer.Client();
+        var transport = new HttpClientTransport(new HttpClientTransportOptions
+        {
+            Endpoint = new Uri(http.BaseAddress!, "/mcp"),
+            TransportMode = HttpTransportMode.StreamableHttp,
+        }, http);
+        await using var mcp = await McpClient.CreateAsync(transport, cancellationToken: ct);
+        var capture = await mcp.CallToolAsync("create_memory", new Dictionary<string, object?>
+        {
+            ["body"] = new { key = "workspace/language", title = "Language", body = "Write manuals in German.",
+                tags = new[] { "docs" }, sources = new[] { "session 2026-12-01" } },
+        }, cancellationToken: ct);
+        Assert.NotEqual(true, capture.IsError);
+        var id = capture.StructuredContent!.Value.GetProperty("data").GetProperty("id").GetGuid();
+
+        using var api = issuer.Instance.CreateClient();
+        api.DefaultRequestHeaders.Authorization = new("Bearer", issuer.AgentSecret);
+        var results = await api.GetFromJsonAsync<JsonNode>("/api/memory?q=manual&tag=docs", ct);
+        var hit = Assert.Single(results!["items"]!.AsArray());
+        Assert.Equal(id, hit!["id"]!.GetValue<Guid>());
+
+        var stats = await mcp.CallToolAsync("read_memory_stats", cancellationToken: ct);
+        Assert.NotEqual(true, stats.IsError);
+        Assert.Equal(1, stats.StructuredContent!.Value.GetProperty("data").GetProperty("active_count").GetInt64());
     }
 
     [Fact]

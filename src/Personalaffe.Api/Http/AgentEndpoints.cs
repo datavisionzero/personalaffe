@@ -5,12 +5,14 @@ namespace Personalaffe.Api.Http;
 
 /// <summary>What a caller may do, one answer per application.</summary>
 public sealed record PermissionsShape(
-    Permission Scratchpad, Permission Knowledge, Permission Tasks, Permission Files, Permission Bookmarks = Permission.None)
+    Permission Scratchpad, Permission Knowledge, Permission Tasks, Permission Files, Permission Bookmarks = Permission.None,
+    Permission LongTermMemory = Permission.None)
 {
     public static PermissionsShape Of(Permissions permissions) => new(
-        permissions.Scratchpad, permissions.Knowledge, permissions.Tasks, permissions.Files, permissions.Bookmarks);
+        permissions.Scratchpad, permissions.Knowledge, permissions.Tasks, permissions.Files, permissions.Bookmarks,
+        permissions.LongTermMemory);
 
-    public Permissions Granted() => new(Scratchpad, Knowledge, Tasks, Files, Bookmarks);
+    public Permissions Granted() => new(Scratchpad, Knowledge, Tasks, Files, Bookmarks, LongTermMemory);
 }
 
 /// <summary>One agent access, as the owner sees it.</summary>

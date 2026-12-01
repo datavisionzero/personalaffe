@@ -6,8 +6,10 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net"
 	"net/http"
@@ -205,4 +207,27 @@ func Transport(err error) error {
 // one spelling it knows — the same reason the instance keeps it in one file.
 func EntityTag(version time.Time) string {
 	return `"` + version.UTC().Format("2006-01-02T15:04:05.000000Z") + `"`
+}
+
+// ReadJSON checks and decodes a raw response from the generated client.
+// The returned ETag is the version a caller can use for a guarded write.
+func ReadJSON[T any](response *http.Response, err error) (T, string, error) {
+	var value T
+	if err != nil {
+		return value, "", Transport(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return value, "", Transport(err)
+	}
+	if err = Check(response, body); err != nil {
+		return value, "", err
+	}
+	if len(body) > 0 {
+		if err = json.Unmarshal(body, &value); err != nil {
+			return value, "", err
+		}
+	}
+	return value, response.Header.Get("ETag"), nil
 }

@@ -1,3 +1,4 @@
+import { MemoryUsage } from "@/memory/LongTermMemory";
 import { Launchpad } from "./Launchpad";
 import { BookmarkLink } from "@/bookmarks/BookmarkLink";
 import { domainOf } from "@/bookmarks/useBookmarks";
@@ -57,6 +58,7 @@ function Tiles({ home, applications: asked }: { home: TheHome; applications: The
     home.scratchpad === null &&
     home.files === null &&
     home.bookmarks == null &&
+    home.long_term_memory == null &&
     !drawn(home.tiles, "weather");
 
   if (nothing) {
@@ -143,6 +145,15 @@ function Tiles({ home, applications: asked }: { home: TheHome; applications: The
             </BookmarkLink>
           </li>)}
         </Panel>
+      )}
+
+      {home.long_term_memory != null && (
+        <section aria-labelledby="tile-memory" className="rounded-lg border p-4">
+          <h2 id="tile-memory" className="mb-3 text-sm font-medium">
+            <Link to="/memory" className="hover:underline">Long Term Memory</Link>
+          </h2>
+          <MemoryUsage stats={home.long_term_memory} />
+        </section>
       )}
 
       {drawn(home.tiles, "weather") && (

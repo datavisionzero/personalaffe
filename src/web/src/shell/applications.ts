@@ -1,4 +1,5 @@
 import {
+  DatabaseIcon,
   FileIcon,
   BookmarkIcon,
   HomeIcon,
@@ -31,6 +32,8 @@ export type Application = {
 };
 
 export const applications: Application[] = [
+  { name: "long_term_memory", label: "Long Term Memory", path: "/memory", icon: DatabaseIcon,
+    hint: "Decisions and knowledge saved by your agents." },
   { name: "bookmarks", label: "Bookmarks", path: "/bookmarks", icon: BookmarkIcon,
     hint: "Saved links, in folders of their own." },
   {
