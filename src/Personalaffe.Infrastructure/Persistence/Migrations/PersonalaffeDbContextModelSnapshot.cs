@@ -1147,6 +1147,109 @@ namespace Personalaffe.Infrastructure.Persistence.Migrations
                     b.ToView(null, (string)null);
                 });
 
+            modelBuilder.Entity("Personalaffe.Infrastructure.Persistence.McpClientRow", b =>
+                {
+                    b.Property<string>("ClientId")
+                        .HasColumnType("text")
+                        .HasColumnName("client_id");
+
+                    b.Property<bool>("Approved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("approved");
+
+                    b.Property<string>("AuthMethod")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("auth_method");
+
+                    b.Property<string>("ClientName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("client_name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.PrimitiveCollection<string[]>("RedirectUris")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("redirect_uris");
+
+                    b.Property<string>("SecretHash")
+                        .HasColumnType("text")
+                        .HasColumnName("secret_hash");
+
+                    b.HasKey("ClientId");
+
+                    b.HasIndex("CreatedAt")
+                        .HasFilter("NOT approved");
+
+                    b.ToTable("mcp_clients", (string)null);
+                });
+
+            modelBuilder.Entity("Personalaffe.Infrastructure.Persistence.McpCredentialRow", b =>
+                {
+                    b.Property<byte[]>("Digest")
+                        .HasColumnType("bytea")
+                        .HasColumnName("digest");
+
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_id");
+
+                    b.Property<bool>("Consumed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("consumed");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.HasKey("Digest");
+
+                    b.HasIndex("AgentId");
+
+                    b.ToTable("mcp_credentials", (string)null);
+                });
+
+            modelBuilder.Entity("Personalaffe.Infrastructure.Persistence.McpGrantRow", b =>
+                {
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_id");
+
+                    b.Property<string>("Challenge")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("challenge");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("RedirectUri")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("redirect_uri");
+
+                    b.Property<string>("Resource")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("resource");
+
+                    b.HasKey("AgentId");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.ToTable("mcp_grants", (string)null);
+                });
+
             modelBuilder.Entity("Personalaffe.Domain.Bookmarks.Bookmark", b =>
                 {
                     b.OwnsOne("Personalaffe.Domain.Actor", "DeletedBy", b1 =>
@@ -1440,6 +1543,28 @@ namespace Personalaffe.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("DeletedBy");
+                });
+
+            modelBuilder.Entity("Personalaffe.Infrastructure.Persistence.McpCredentialRow", b =>
+                {
+                    b.HasOne("Personalaffe.Infrastructure.Persistence.McpGrantRow", "Grant")
+                        .WithMany()
+                        .HasForeignKey("AgentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Grant");
+                });
+
+            modelBuilder.Entity("Personalaffe.Infrastructure.Persistence.McpGrantRow", b =>
+                {
+                    b.HasOne("Personalaffe.Domain.AgentAccess", "Agent")
+                        .WithOne()
+                        .HasForeignKey("Personalaffe.Infrastructure.Persistence.McpGrantRow", "AgentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Agent");
                 });
 #pragma warning restore 612, 618
         }

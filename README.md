@@ -95,8 +95,9 @@ duplicate cleanup. Private folders stay hidden until explicitly requested in
 the current tab or API/CLI invocation.
 
 Remote MCP clients can connect to `https://workspace.example.com/mcp` over
-Streamable HTTP. Sign in through the configured OAuth provider and call tools
-with the permissions of a named workspace agent. See
+Streamable HTTP. Add that URL in Claude Desktop, Claude Code or Codex, sign in
+with your Personalaffe account and approve the applications the client may use.
+The workspace hosts the OAuth flow. See
 [Connecting a remote MCP client](docs/operations.md#connecting-a-remote-mcp-client).
 
 ## Prerequisites

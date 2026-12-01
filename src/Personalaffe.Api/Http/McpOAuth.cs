@@ -7,12 +7,13 @@ using Personalaffe.Domain;
 
 namespace Personalaffe.Api.Http;
 
-public sealed record McpOAuthSettings(string Origin, string Issuer, string Subject, Guid AgentId)
+public sealed record McpOAuthSettings(string Origin, string Issuer, string? Subject, Guid? AgentId)
 {
     public const string IssuerVariable = "PERSONALAFFE_MCP_ISSUER";
     public const string SubjectVariable = "PERSONALAFFE_MCP_SUBJECT";
     public const string AgentVariable = "PERSONALAFFE_MCP_AGENT_ID";
 
+    public bool Integrated => AgentId is null;
     public string Resource => Origin + "/mcp";
     public string MetadataUrl => Origin + McpOAuth.MetadataPath;
 
@@ -21,7 +22,13 @@ public sealed record McpOAuthSettings(string Origin, string Issuer, string Subje
         issuer = issuer?.Trim();
         if (string.IsNullOrEmpty(issuer) && string.IsNullOrWhiteSpace(subject) && string.IsNullOrWhiteSpace(agent))
         {
-            return null;
+            if (!IsHttpsAddress(publicUrl, out var publicOrigin) || publicOrigin!.AbsolutePath != "/")
+            {
+                return null;
+            }
+
+            var address = publicOrigin.GetLeftPart(UriPartial.Authority);
+            return new McpOAuthSettings(address, address, null, null);
         }
 
         if (!IsHttpsAddress(issuer, out _))
@@ -53,7 +60,7 @@ public sealed record McpOAuthSettings(string Origin, string Issuer, string Subje
         && address.UserInfo.Length == 0 && address.Query.Length == 0 && address.Fragment.Length == 0;
 }
 
-/// <summary>The OAuth resource server. The configured issuer owns login, consent and client registration.</summary>
+/// <summary>Authentication and discovery for the protected workspace resource.</summary>
 public static class McpOAuth
 {
     public const string Scheme = "McpBearer";
@@ -70,6 +77,27 @@ public static class McpOAuth
                 context.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>()
                     .Any(data => data.Policy == Policy) == true ? Scheme : null);
 
+        services.AddSingleton(settings);
+        if (settings.Integrated)
+        {
+            services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, McpAccessHandler>(Scheme, _ => { });
+            services.AddOAuthClients();
+        }
+        else
+        {
+            AddExternalBearer(services, settings);
+        }
+
+        services.AddAuthorizationBuilder().AddPolicy(Policy, policy => policy
+            .AddAuthenticationSchemes(Scheme)
+            .RequireAuthenticatedUser()
+            .RequireAssertion(context => context.User.FindAll("scope")
+                .SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .Contains(Scope, StringComparer.Ordinal)));
+    }
+
+    private static void AddExternalBearer(IServiceCollection services, McpOAuthSettings settings)
+    {
         services.AddAuthentication().AddJwtBearer(Scheme, options =>
         {
             options.Authority = settings.Issuer;
@@ -105,7 +133,7 @@ public static class McpOAuth
                     }
 
                     var store = context.HttpContext.RequestServices.GetRequiredService<IAgentAccessStore>();
-                    var access = await store.FindAsync(settings.AgentId, context.HttpContext.RequestAborted);
+                    var access = await store.FindAsync(settings.AgentId!.Value, context.HttpContext.RequestAborted);
                     if (access is null || access.Revoked)
                     {
                         context.Fail("This agent access is unavailable.");
@@ -129,12 +157,6 @@ public static class McpOAuth
                 },
             };
         });
-        services.AddAuthorizationBuilder().AddPolicy(Policy, policy => policy
-            .AddAuthenticationSchemes(Scheme)
-            .RequireAuthenticatedUser()
-            .RequireAssertion(context => context.User.FindAll("scope")
-                .SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                .Contains(Scope, StringComparer.Ordinal)));
     }
 
     public static void MapMcpOAuthMetadata(this IEndpointRouteBuilder app, McpOAuthSettings settings)
@@ -153,7 +175,7 @@ public static class McpOAuth
         }).AllowAnonymous().ExcludeFromDescription();
     }
 
-    private static string Challenge(McpOAuthSettings settings, string? error) =>
+    internal static string Challenge(McpOAuthSettings settings, string? error) =>
         $"Bearer resource_metadata=\"{settings.MetadataUrl}\", scope=\"{Scope}\""
         + (error is null ? "" : $", error=\"{error}\"");
 }

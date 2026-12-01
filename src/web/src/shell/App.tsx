@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { api } from "@/api/client";
 import { Setup } from "@/session/Setup";
 import { SignIn } from "@/session/SignIn";
+import { McpConsent } from "@/session/McpConsent";
 import { InactivityLock } from "@/session/InactivityLock";
 import { useSession, type Session } from "@/session/useSession";
 import { Shell } from "@/shell/Shell";
@@ -67,6 +68,13 @@ export function App() {
         <SignIn onSignedIn={signedIn} />
       </Frame>
     );
+  }
+
+  if (window.location.pathname === "/connect/mcp") {
+    if (session.state === "locked") {
+      return <InactivityLock reason={session.reason} onRetry={ask} onUnlocked={unlocked} onSignOut={signOut} />;
+    }
+    return <Frame><McpConsent onSessionChanged={ask} /></Frame>;
   }
 
   const account = session.me ? JSON.stringify([session.me.kind, session.me.since]) : "";

@@ -565,9 +565,9 @@ that uses it.*
 
 ## The HTTP contract is an artifact, not an intention
 
-**The REST API lives under `/api`.** Remote MCP has two reserved addresses:
-`/mcp` and `/.well-known/oauth-protected-resource/mcp`. Other addresses belong
-to the web application.
+**The REST API lives under `/api`.** Remote MCP reserves `/mcp`, the OAuth routes under
+`/oauth` and the OAuth discovery documents under `/.well-known`. The browser
+consent screen at `/connect/mcp` belongs to the web application.
 This is hostingaffe's separation rather than planaffe's prefix-free one, and the
 reason is this product: `/files`, `/tasks` and `/pages` are addresses the SPA
 wants for its own screens, and a prefix is what keeps the two from fighting over

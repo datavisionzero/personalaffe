@@ -143,10 +143,12 @@ public sealed class MigrationTests(PostgresFixture postgres)
         var page = Page.Written("What I know", parent: null, "# First\n\nThe first version.", written);
         var owner = Owner.Claim("owner@example.com", "$argon2id$an-existing-hash", written);
         var (session, _) = BrowserSession.Begin(owner.Id, "an existing browser", written);
+        var (agent, agentSecret) = AgentAccess.Grant("existing CLI", Permissions.Full, written);
         context.ScratchpadEntries.Add(entry);
         context.Pages.Add(page);
         context.Owners.Add(owner);
         context.BrowserSessions.Add(session);
+        context.AgentAccess.Add(agent);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // The earlier schema is made from the later one rather than from an
@@ -190,6 +192,13 @@ public sealed class MigrationTests(PostgresFixture postgres)
         Assert.Equal(0, existingOwner.InactivityLockVersion);
         Assert.Equal(0, existingOwner.PinUnlockFailures);
         Assert.Equal(0, existingOwner.PasswordUnlockFailures);
+
+        var existingAgent = await new AgentAccessStore(afterwards).AdmitAsync(
+            TokenSecret.HashOf(agentSecret), written, TestContext.Current.CancellationToken);
+        Assert.NotNull(existingAgent);
+        Assert.Equal(agent.Id, existingAgent.Id);
+        Assert.Equal(Permissions.Full, existingAgent.Permissions);
+        Assert.False(existingAgent.Revoked);
 
         var existingSession = await afterwards.BrowserSessions.SingleAsync(
             TestContext.Current.CancellationToken);

@@ -265,6 +265,10 @@ builder.Services.AddPersonalaffeAuthentication();
 if (mcp is not null)
 {
     builder.Services.AddMcpOAuth(mcp);
+    if (mcp.Integrated)
+    {
+        builder.Services.AddDataProtection();
+    }
     builder.Services.AddMcpServer(options =>
         options.ServerInfo = new Implementation { Name = "personalaffe", Version = InstanceVersion.Value })
         .WithHttpTransport()
@@ -383,6 +387,10 @@ app.UsePersonalaffeSecurityHeaders();
 app.UseRouting();
 
 app.UseMcpBoundary(mcp);
+if (mcp is { Integrated: true })
+{
+    app.UseRateLimiter();
+}
 
 // After routing, because it asks the endpoint whether it is behind the door;
 // before authorization, because what it establishes is who the caller is.
@@ -425,6 +433,11 @@ var api = app.MapGroup(Routes.Api)
 if (mcp is not null)
 {
     app.MapMcpOAuthMetadata(mcp);
+    if (mcp.Integrated)
+    {
+        app.MapMcpAuthorizationServer(mcp);
+        app.MapMcpConsent(mcp);
+    }
     app.MapMcp(McpBoundary.Path)
         .RequireAuthorization(McpOAuth.Policy)
         .WithMetadata(new McpToolChecksMaintenance())
