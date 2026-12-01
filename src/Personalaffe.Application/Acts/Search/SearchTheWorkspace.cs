@@ -33,9 +33,9 @@ public sealed record TheFindings(string Needle, IReadOnlyList<Found> Items, bool
 /// because it is a page.
 /// </para>
 /// <para>
-/// <strong>What is deleted, expired or unreadable never reaches the sort.</strong>
-/// The store leaves the Trash out of every statement, the Scratchpad's sweep has
-/// already destroyed what expired, and an application nobody may read is never
+/// <strong>What is deleted or unreadable never reaches the sort.</strong>
+/// The store excludes the Trash, deleted Scratchpad entries have no rows,
+/// and an application nobody may read is never
 /// asked. There is no filtering of results here, because results that should
 /// not exist were never fetched.
 /// </para>

@@ -23,7 +23,7 @@ A temporary piece of plain text kept for cross-device use.
 _Avoid_: Knowledge page, clipboard history
 
 **Pinned entry**:
-A Scratchpad entry exempt from automatic expiry until it is unpinned.
+A Scratchpad entry that Cleanup leaves alone until it is unpinned.
 _Avoid_: Archived page
 
 **Knowledge page**:

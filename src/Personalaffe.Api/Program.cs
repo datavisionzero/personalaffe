@@ -139,12 +139,10 @@ try
     builder.Services.AddSingleton(new StorageRoot(
         storage.ResolvedRoot(builder.Environment.ContentRootPath)));
 
-    // The two periods this instance keeps things for (docs/operations.md): how
-    // long the Trash keeps what the owner deleted, and how long an unpinned
-    // Scratchpad entry lasts. Two numbers, because they answer two questions.
+    // How long the Trash keeps what the owner deleted (docs/operations.md).
+    // The Scratchpad has no period: nothing in it expires on its own.
     builder.Services.AddSingleton(RetentionSettings.FromVariables(
-        builder.Configuration[RetentionSettings.Variable],
-        builder.Configuration[RetentionSettings.ScratchpadVariable]));
+        builder.Configuration[RetentionSettings.Variable]));
 
     // Who may speak for the caller. Unset, nobody may, and the instance reads
     // the socket.
@@ -218,7 +216,8 @@ builder.Services.AddScoped<ReadAnEntry>();
 builder.Services.AddScoped<CaptureAnEntry>();
 builder.Services.AddScoped<RewriteAnEntry>();
 builder.Services.AddScoped<DiscardAnEntry>();
-builder.Services.AddScoped<ExpireTheEntries>();
+builder.Services.AddScoped<ReadTheCleanup>();
+builder.Services.AddScoped<CleanUpTheScratchpad>();
 builder.Services.AddScoped<ReadTheFolder>();
 builder.Services.AddScoped<ReadAFile>();
 builder.Services.AddScoped<DownloadAFile>();

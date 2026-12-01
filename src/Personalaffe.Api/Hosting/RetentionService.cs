@@ -1,23 +1,26 @@
 using Personalaffe.Application.Acts;
 using Personalaffe.Application.Acts.Files;
-using Personalaffe.Application.Acts.Scratchpad;
 using Personalaffe.Application.Ports;
 
 namespace Personalaffe.Api.Hosting;
 
 /// <summary>
-/// The clock behind the two periods this instance keeps things for: a sweep on
+/// The clock behind the Trash's period and the storage tidy-up: a sweep on
 /// start and one every hour, inside the application and nowhere else
 /// (<c>docs/mvp-plan.md</c>).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>Three sweeps, one loop.</strong> The Trash's purge, the Scratchpad's
-/// expiry and the storage tidy-up answer different questions and run on
-/// different periods, but they are the same kind of work on the same clock and
-/// there is no reason for three timers. <strong>They are independent</strong>:
-/// one that throws is logged and the others still run, and the next hour
-/// happens anyway.
+/// <strong>Two sweeps, one loop.</strong> The Trash's purge and the storage
+/// tidy-up answer different questions, but they are the same kind of work on
+/// the same clock and there is no reason for two timers. <strong>They are
+/// independent</strong>: one that throws is logged and the other still runs,
+/// and the next hour happens anyway.
+/// </para>
+/// <para>
+/// <strong>The Scratchpad is not swept.</strong> Nothing in it expires; an
+/// entry goes only when it is deleted or the owner confirms a Cleanup
+/// (<c>CleanUpTheScratchpad</c>).
 /// </para>
 /// <para>
 /// <strong>The tidy-up goes last</strong>, after the purge has removed the rows
@@ -29,25 +32,19 @@ namespace Personalaffe.Api.Hosting;
 /// <strong>The interval is a constant and not a variable.</strong> An operator
 /// has no reason to tune how often a sweep runs — what they might want to change
 /// is how long things are kept, and that is
-/// <see cref="RetentionSettings.Variable"/> and
-/// <see cref="RetentionSettings.ScratchpadVariable"/>. One fewer knob is one
-/// fewer thing an instance can be wrong about.
+/// <see cref="RetentionSettings.Variable"/>. One fewer knob is one fewer thing
+/// an instance can be wrong about.
 /// </para>
 /// <para>
 /// <strong>It sweeps at start</strong>, before the first tick, which is what
-/// makes a week of downtime cost nothing: both sweeps work from a deadline and
-/// not from what they did last, so the first one after an outage removes
+/// makes a week of downtime cost nothing: the purge works from a deadline and
+/// not from what it did last, so the first one after an outage removes
 /// everything that expired during it.
 /// </para>
 /// <para>
-/// <strong>The deadlines are worked out here, once.</strong> Neither act is told
-/// a retention, only a moment, so nothing downstream can come to its own
-/// conclusion about when something expires.
-/// </para>
-/// <para>
-/// A sweep that throws is logged and the next one happens anyway. These are the
-/// only things in the product that destroy the owner's content without being
-/// asked to; a background loop that dies quietly and leaves them growing forever
+/// A sweep that throws is logged and the next one happens anyway. The purge is
+/// the only thing in the product that destroys the owner's content without
+/// being asked to; a background loop that dies quietly and leaves it growing forever
 /// is the failure worth spending a try/catch on.
 /// </para>
 /// </remarks>
@@ -66,16 +63,11 @@ public sealed class RetentionService(
             retention.Described(),
             Interval);
 
-        logger.LogInformation(
-            "The Scratchpad keeps an unpinned entry for {Retention} after it was last changed.",
-            retention.DescribedScratchpad());
-
         using var timer = new PeriodicTimer(Interval, clock);
 
         do
         {
             await SweepTheTrashAsync(stoppingToken);
-            await ExpireTheScratchpadAsync(stoppingToken);
             await TidyTheStorageAsync(stoppingToken);
         }
         while (await WaitAsync(timer, stoppingToken));
@@ -126,39 +118,6 @@ public sealed class RetentionService(
         catch (Exception exception)
         {
             logger.LogError(exception, "Sweeping the Trash failed. The next sweep will try again.");
-        }
-    }
-
-    private async Task ExpireTheScratchpadAsync(CancellationToken stoppingToken)
-    {
-        try
-        {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var expire = scope.ServiceProvider.GetRequiredService<ExpireTheEntries>();
-
-            // The deadline, worked out here and nowhere else. It is the moment
-            // an entry must have been changed before to be gone — so an entry
-            // unpinned a minute ago has a whole period, whatever its capture
-            // said, and switching the Scratchpad off changes nothing about it.
-            var expiredBefore = clock.GetUtcNow() - retention.Scratchpad;
-
-            var removed = await expire.ExecuteAsync(expiredBefore, stoppingToken);
-
-            if (removed == 0)
-            {
-                logger.LogDebug("Swept the Scratchpad; nothing had expired.");
-                return;
-            }
-
-            // A count and nothing else: not a word of what the owner wrote.
-            logger.LogInformation("Swept the Scratchpad: removed {Removed} expired entry/entries.", removed);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(exception, "Sweeping the Scratchpad failed. The next sweep will try again.");
         }
     }
 

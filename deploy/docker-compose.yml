@@ -44,12 +44,10 @@ services:
       PERSONALAFFE_MCP_SUBJECT: "${PERSONALAFFE_MCP_SUBJECT:-}"
       PERSONALAFFE_MCP_AGENT_ID: "${PERSONALAFFE_MCP_AGENT_ID:-}"
       PERSONALAFFE_LOG_LEVEL: "${PERSONALAFFE_LOG_LEVEL:-Information}"
-      # The two periods this instance keeps things for, in whole days: how long
-      # deleted lasting content stays recoverable, and how long an unpinned
-      # Scratchpad entry lasts after it was last changed. Empty means the
-      # instance's own defaults, thirty and seven (docs/operations.md).
+      # How long deleted lasting content stays recoverable, in whole days. Empty
+      # means the instance's own default, thirty (docs/operations.md). The
+      # Scratchpad has no period: nothing in it expires on its own.
       PERSONALAFFE_TRASH_RETENTION: "${PERSONALAFFE_TRASH_RETENTION:-}"
-      PERSONALAFFE_SCRATCHPAD_RETENTION: "${PERSONALAFFE_SCRATCHPAD_RETENTION:-}"
       # How much the Files application may store, in whole mebibytes: one file,
       # and everything together. Empty means the instance's own defaults, 64 and
       # 5120 (docs/operations.md). They protect the volume from a single upload

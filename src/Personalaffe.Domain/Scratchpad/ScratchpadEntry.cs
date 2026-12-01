@@ -49,7 +49,7 @@ public sealed class ScratchpadEntry
     /// <summary>What the owner or an agent put down. Never empty.</summary>
     public string Text { get; private set; } = string.Empty;
 
-    /// <summary>Whether automatic expiry passes this one by.</summary>
+    /// <summary>Whether the owner's Cleanup passes this one by.</summary>
     public bool Pinned { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private init; }
@@ -96,36 +96,18 @@ public sealed class ScratchpadEntry
         return true;
     }
 
-    /// <summary>Exempts it from expiry, and says whether that changed anything.</summary>
+    /// <summary>Exempts it from Cleanup, and says whether that changed anything.</summary>
     public bool Pin(DateTimeOffset now) => Pinning(true, now);
 
     /// <summary>
-    /// Puts it back under the clock, and says whether that changed anything.
+    /// Lets Cleanup reach it again, and says whether that changed anything.
     /// </summary>
     /// <remarks>
-    /// Unpinning moves <see cref="UpdatedAt"/>, which is what gives the entry a
-    /// full period from this moment rather than from a capture a year ago. That
-    /// is the whole of the answer to "what happens after unpinning": it does not
-    /// vanish on the next sweep.
+    /// Unpinning moves <see cref="UpdatedAt"/>, as every change does, so an entry
+    /// unpinned after a year is not caught by the next Cleanup: it counts as
+    /// changed from this moment.
     /// </remarks>
     public bool Unpin(DateTimeOffset now) => Pinning(false, now);
-
-    /// <summary>
-    /// When the instance's own sweep will destroy this one, or nothing at all
-    /// while it is pinned.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <strong>It counts from <see cref="UpdatedAt"/> and not from
-    /// <see cref="CreatedAt"/>.</strong> An entry somebody edited this morning
-    /// does not disappear tonight because it was pasted a week ago, and an entry
-    /// unpinned after a year gets a full period from the moment it was unpinned.
-    /// The retention itself is the instance's and never the entry's: it arrives
-    /// as an argument so that nothing here can come to its own conclusion about
-    /// how long a period is.
-    /// </para>
-    /// </remarks>
-    public DateTimeOffset? ExpiresAt(TimeSpan retention) => Pinned ? null : UpdatedAt + retention;
 
     private bool Pinning(bool pinned, DateTimeOffset now)
     {

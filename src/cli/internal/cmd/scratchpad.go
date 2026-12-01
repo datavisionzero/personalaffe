@@ -27,8 +27,9 @@ func newScratchpad(g *globals) *cobra.Command {
 		Use:   "scratchpad",
 		Short: "Temporary plain text, put down on one device and read on another.",
 		Long: "Plain text and nothing around it: no title, no tags, no Markdown, no folder\n" +
-			"(docs/api.md). An entry that is not pinned is destroyed by the instance a\n" +
-			"configured period after it was last changed; pinning is how one is kept.\n\n" +
+			"(docs/api.md). Nothing expires: an entry stays until it is deleted, or until\n" +
+			"the owner runs a Cleanup in the browser, which takes the entries that are\n" +
+			"not pinned and have not been changed for 30 days.\n\n" +
 			"Deleting here is final. This is the one place in personalaffe where agent\n" +
 			"access destroys something for good — a Scratchpad entry is never in the\n" +
 			"Trash and there is no way back from `rm`.",
@@ -53,8 +54,8 @@ func newScratchpadList(g *globals) *cobra.Command {
 		Use:   "list",
 		Short: "What is in the Scratchpad, newest capture first.",
 		Long: "One line per entry, tab separated: the id, when it was captured, whether it\n" +
-			"is pinned, when it expires, and the first line of the text, shortened. The\n" +
-			"whole text is what `show` is for.\n\n" +
+			"is pinned, when it was last changed, and the first line of the text,\n" +
+			"shortened. The whole text is what `show` is for.\n\n" +
 			"An empty Scratchpad writes nothing to stdout and says so on stderr, so a\n" +
 			"pipeline reading it gets nothing rather than a sentence.",
 		Args: cobra.NoArgs,
@@ -90,7 +91,7 @@ func newScratchpadAdd(g *globals) *cobra.Command {
 
 	add.Flags().StringVar(&textFile, "text-file", "",
 		"the file the text comes from, or - for stdin")
-	add.Flags().BoolVar(&pinned, "pinned", false, "pin it at capture, so that it never expires")
+	add.Flags().BoolVar(&pinned, "pinned", false, "pin it at capture, so that no Cleanup takes it")
 
 	return add
 }
@@ -145,10 +146,10 @@ func newScratchpadEdit(g *globals) *cobra.Command {
 
 func newScratchpadPin(g *globals, pinned bool) *cobra.Command {
 	verb := "pin"
-	what := "Keep an entry: a pinned entry never expires."
+	what := "Keep an entry: no Cleanup takes a pinned one."
 	if !pinned {
 		verb = "unpin"
-		what = "Put an entry back under the clock."
+		what = "Let a Cleanup reach an entry again."
 	}
 
 	var ifMatch string
@@ -157,8 +158,8 @@ func newScratchpadPin(g *globals, pinned bool) *cobra.Command {
 		Use:   verb + " ID",
 		Short: what,
 		Long: what + "\n\n" +
-			"Unpinning gives an entry a full period from that moment rather than from its\n" +
-			"capture, so nothing disappears the instant it is let go.\n\n" +
+			"Unpinning is a change, so an entry unpinned now is not old enough for a\n" +
+			"Cleanup however long ago it was captured.\n\n" +
 			"One write carries the text and the pin together, so pea reads the entry and\n" +
 			"sends back what it found. --if-match is the version that write replaces, for\n" +
 			"a caller that already holds one.",
@@ -249,7 +250,7 @@ func (g *globals) scratchpadList(ctx context.Context, limit int) error {
 			entry.Id,
 			entry.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 			pinnedColumn(entry.Pinned),
-			expiresColumn(entry),
+			entry.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 			shortened(entry.Text))
 	}
 
@@ -296,7 +297,7 @@ func (g *globals) scratchpadAdd(ctx context.Context, textFile string, pinned boo
 	// The id alone, so that `id=$(pea scratchpad add --text-file -)` is the
 	// whole of what a script has to do to hold on to what it wrote.
 	fmt.Fprintln(g.out(), resp.JSON201.Id)
-	fmt.Fprintln(g.msg(), "pea: captured; it "+expiresSentence(*resp.JSON201)+".")
+	fmt.Fprintln(g.msg(), "pea: captured; it stays until it is deleted or a Cleanup takes it.")
 
 	return nil
 }
@@ -413,7 +414,7 @@ func (g *globals) rewrite(
 		return render.JSON(g.out(), resp.JSON200)
 	}
 
-	fmt.Fprintln(g.msg(), "pea: written; it "+expiresSentence(*resp.JSON200)+".")
+	fmt.Fprintln(g.msg(), "pea: written.")
 
 	return nil
 }
@@ -495,20 +496,6 @@ func pinnedColumn(pinned bool) string {
 		return "pinned"
 	}
 	return "-"
-}
-
-func expiresColumn(entry api.ScratchpadEntryResponse) string {
-	if entry.ExpiresAt == nil {
-		return "never"
-	}
-	return entry.ExpiresAt.UTC().Format("2006-01-02T15:04:05Z")
-}
-
-func expiresSentence(entry api.ScratchpadEntryResponse) string {
-	if entry.ExpiresAt == nil {
-		return "is pinned and will not expire"
-	}
-	return "expires " + entry.ExpiresAt.UTC().Format("2006-01-02T15:04:05Z")
 }
 
 // shortened is the first line of an entry, cut to something a list can hold.

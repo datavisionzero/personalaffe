@@ -2,14 +2,16 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
 using Personalaffe.Api.Http;
 using Personalaffe.Application.Ports;
 using Personalaffe.Domain;
+using Personalaffe.Domain.Scratchpad;
 
 namespace Personalaffe.IntegrationTests;
 
 /// <summary>
-/// The Scratchpad end to end, against a real Postgres: the five endpoints, the
+/// The Scratchpad end to end, against a real Postgres: the seven endpoints, the
 /// permission matrix in all three shapes, the guard on every write, the switch,
 /// and the one claim this application makes that no other does — that what is
 /// deleted is gone.
@@ -18,6 +20,8 @@ namespace Personalaffe.IntegrationTests;
 public sealed class ScratchpadTests(PostgresFixture postgres)
 {
     private const string Entries = "/api/scratchpad/entries";
+
+    private const string Cleanup = "/api/scratchpad/cleanup";
 
     /// <summary>
     /// A piece of somebody's text with everything in it that breaks first:
@@ -70,9 +74,120 @@ public sealed class ScratchpadTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, pinned.Status);
         Assert.True(pinned.Body!["pinned"]!.GetValue<bool>());
 
-        // Pinned, so there is no expiry at all — which is what pinning means on
-        // the wire.
-        Assert.Null(pinned.Body["expires_at"]);
+        // Nothing on the wire says when an entry goes, because nothing decides
+        // that on its own.
+        Assert.False(pinned.Body.AsObject().ContainsKey("expires_at"));
+    }
+
+    [Fact]
+    public async Task A_cleanup_says_how_many_it_would_take_and_takes_exactly_those()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var clock = new MovingClock(now);
+
+        // Captured two months ago and edited yesterday: changed recently, so a
+        // Cleanup leaves it alone however old the capture is.
+        var edited = ScratchpadEntry.Capture("captured long ago", false, now.AddDays(-60));
+        edited.Rewrite("and edited yesterday", now.AddDays(-1));
+
+        await using var instance = await Seeded(
+            clock,
+            ScratchpadEntry.Capture("a year untouched", false, now.AddDays(-365)),
+            ScratchpadEntry.Capture("exactly thirty days untouched", false, now.AddDays(-30)),
+            ScratchpadEntry.Capture("a minute inside the month", false, now.AddDays(-30).AddMinutes(1)),
+            ScratchpadEntry.Capture("pinned a year ago", true, now.AddDays(-365)),
+            edited);
+
+        using var owner = await AnOwner.SignedInAsync(instance, Token);
+
+        var preview = (await owner.GetFromJsonAsync<JsonNode>(Cleanup, Token))!;
+
+        Assert.Equal(2, preview["count"]!.GetValue<int>());
+        Assert.Equal(now.AddDays(-30), preview["changed_before"]!.GetValue<DateTimeOffset>(), TimeSpan.FromMilliseconds(1));
+
+        // Asking how many destroys nothing.
+        Assert.Equal(5, (await owner.GetFromJsonAsync<JsonNode>(Entries, Token))!["items"]!.AsArray().Count);
+
+        // A newly eligible entry stays outside the cutoff the owner saw.
+        clock.Advance(TimeSpan.FromMinutes(2));
+        var confirmation = new { changed_before = preview["changed_before"]!.GetValue<string>() };
+        using var confirmed = await owner.PostAsJsonAsync(Cleanup, confirmation, Token);
+
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        Assert.Equal(
+            2, JsonNode.Parse(await confirmed.Content.ReadAsStringAsync(Token))!["removed"]!.GetValue<int>());
+
+        var left = (await owner.GetFromJsonAsync<JsonNode>(Entries, Token))!["items"]!.AsArray()
+            .Select(item => item!["text"]!.GetValue<string>())
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(["a minute inside the month", "and edited yesterday", "pinned a year ago"], left);
+
+        using var repeated = await owner.PostAsJsonAsync(Cleanup, confirmation, Token);
+        Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
+        Assert.Equal(0, (await repeated.Content.ReadFromJsonAsync<JsonNode>(Token))!["removed"]!.GetValue<int>());
+
+        // And like any other deletion in the Scratchpad, it does not go to the Trash.
+        Assert.Empty((await owner.GetFromJsonAsync<JsonNode>("/api/trash", Token))!["items"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task Entries_edited_or_pinned_after_the_preview_survive_confirmation()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var edited = ScratchpadEntry.Capture("first draft", false, now.AddDays(-40));
+        var pinned = ScratchpadEntry.Capture("keep this", false, now.AddDays(-40));
+        await using var instance = await Seeded(new MovingClock(now), edited, pinned);
+        using var owner = await AnOwner.SignedInAsync(instance, Token);
+
+        var preview = (await owner.GetFromJsonAsync<JsonNode>(Cleanup, Token))!;
+        Assert.Equal(2, preview["count"]!.GetValue<int>());
+        Assert.Equal(HttpStatusCode.OK,
+            (await Rewrite(owner, edited.Id, "revised", false, EntityTags.For(edited.Version))).Status);
+        Assert.Equal(HttpStatusCode.OK,
+            (await Rewrite(owner, pinned.Id, pinned.Text, true, EntityTags.For(pinned.Version))).Status);
+
+        using var confirmed = await owner.PostAsJsonAsync(
+            Cleanup, new { changed_before = preview["changed_before"]!.GetValue<string>() }, Token);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        Assert.Equal(0, (await confirmed.Content.ReadFromJsonAsync<JsonNode>(Token))!["removed"]!.GetValue<int>());
+        Assert.Equal(2, (await owner.GetFromJsonAsync<JsonNode>(Entries, Token))!["items"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public async Task A_cleanup_never_reaches_anything_younger_than_a_month()
+    {
+        await using var instance = await AnInstance.StartedAsync(postgres);
+        using var owner = await AnOwner.SignedInAsync(instance, Token);
+
+        Assert.Equal(HttpStatusCode.Created, (await Capture(owner, "written a moment ago")).Status);
+
+        // A moment the instance never offered: now. Refused, and nothing goes.
+        using var refused = await owner.PostAsJsonAsync(
+            Cleanup, new { changed_before = DateTimeOffset.UtcNow }, Token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("/problems/validation", await TypeOf(refused));
+
+        using var missing = await owner.PostAsJsonAsync(Cleanup, new { }, Token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        Assert.Single((await owner.GetFromJsonAsync<JsonNode>(Entries, Token))!["items"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task Only_the_owner_cleans_up_even_an_agent_that_may_delete()
+    {
+        await using var instance = await AnInstance.StartedAsync(postgres);
+        using var owner = await AnOwner.SignedInAsync(instance, Token);
+        using var agent = await AnAgentReaching(instance, owner, "read_write");
+
+        using var preview = await agent.GetAsync(Cleanup, Token);
+        using var confirmed = await agent.PostAsJsonAsync(
+            Cleanup, new { changed_before = DateTimeOffset.UtcNow.AddDays(-30) }, Token);
+
+        Assert.Equal(HttpStatusCode.Forbidden, preview.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, confirmed.StatusCode);
     }
 
     [Theory]
@@ -377,6 +492,13 @@ public sealed class ScratchpadTests(PostgresFixture postgres)
             Assert.Equal("/problems/disabled", await TypeOf(refused));
         }
 
+        using var preview = await owner.GetAsync(Cleanup, Token);
+        using var confirmed = await owner.PostAsJsonAsync(
+            Cleanup, new { changed_before = DateTimeOffset.UtcNow.AddDays(-30) }, Token);
+
+        Assert.Equal("/problems/disabled", await TypeOf(preview));
+        Assert.Equal("/problems/disabled", await TypeOf(confirmed));
+
         // Switching it off hides it and removes nothing.
         await Switch(owner, enabled: true);
 
@@ -503,4 +625,33 @@ public sealed class ScratchpadTests(PostgresFixture postgres)
 
     private static async Task<string> TypeOf(HttpResponseMessage response) =>
         JsonNode.Parse(await response.Content.ReadAsStringAsync(Token))!["type"]!.GetValue<string>();
+
+    /// <summary>
+    /// An instance over a database already holding these entries, whose clock
+    /// is the one they were placed against, so a boundary is a boundary rather
+    /// than a margin somebody guessed.
+    /// </summary>
+    private async Task<AnInstance> Seeded(TimeProvider clock, params ScratchpadEntry[] entries)
+    {
+        var connectionString = await postgres.CreateDatabaseAsync();
+
+        await using (var context = AnInstance.ContextFor(connectionString))
+        {
+            await AnInstance.MigratorFor(context).ApplyAsync(Token);
+
+            context.ScratchpadEntries.AddRange(entries);
+            await context.SaveChangesAsync(Token);
+        }
+
+        return AnInstance.AgainstWith(
+            connectionString,
+            services => services.AddSingleton(clock));
+    }
+
+    private sealed class MovingClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public void Advance(TimeSpan by) => now += by;
+    }
 }

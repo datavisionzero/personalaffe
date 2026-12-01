@@ -203,6 +203,10 @@ Use the source components and library choices named in docs/adr/0001-adopt-the-e
 
 Prerequisites: PERSONAL-E2, PERSONAL-E3, PERSONAL-E4. **Delivered.**
 
+The original delivery criteria below describe automatic expiry. The current
+Scratchpad keeps entries until deletion or owner-confirmed cleanup, as specified
+in [ADR 0011](./adr/0011-the-scratchpad-keeps-what-it-is-given-until-the-owner-cleans-it-up.md).
+
 #### Outcome
 
 The owner or an agent can capture plain text in seconds, copy it on another device, and rely on predictable automatic cleanup.

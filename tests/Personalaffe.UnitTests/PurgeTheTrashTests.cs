@@ -92,7 +92,7 @@ public sealed class PurgeTheTrashTests
         new(
             contributors,
             new NobodyElse(),
-            new RetentionSettings(TimeSpan.FromDays(days), RetentionSettings.Default.Scratchpad),
+            new RetentionSettings(TimeSpan.FromDays(days)),
             new Fixed(Now));
 
     private sealed class Fixed(DateTimeOffset now) : TimeProvider

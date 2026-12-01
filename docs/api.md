@@ -256,8 +256,7 @@ the only one whose deletion is final.
       "text": "the wifi password is hunter2",
       "pinned": false,
       "created_at": "2026-09-14T08:30:00.123456Z",
-      "updated_at": "2026-09-14T08:30:00.123456Z",
-      "expires_at": "2026-09-21T08:30:00.123456Z" } ],
+      "updated_at": "2026-09-14T08:30:00.123456Z" } ],
   "has_more": false }
 ```
 
@@ -271,20 +270,33 @@ shell ends a line and not something the person typed; a second one is their
 blank line and stays. Everything else survives byte for byte — characters
 outside ASCII, emoji, tabs, and the newlines in the middle.
 
-**`expires_at` is when the instance's own sweep will destroy the entry, and it
-is the only warning there is.** Nothing is set aside, nothing asks first, and
-`deleted` is a code this application never answers. It is `null` while the entry
-is pinned.
+**Nothing expires.** An entry stays until somebody deletes it or the owner
+confirms a Cleanup; the instance never destroys one on its own, and there is no
+period for an operator to set. What is deleted is gone: nothing is set aside,
+and `deleted` is a code this application never answers.
 
-**The period counts from `updated_at`, not from `created_at`** — seven days by
-default, and `PERSONALAFFE_SCRATCHPAD_RETENTION` for an operator who wants
-another number ([`docs/operations.md`](./operations.md)). An entry edited this
-morning does not disappear tonight because it was pasted a week ago, and an
-entry unpinned after a year gets a full period from the moment it was unpinned
-rather than going on the next sweep. Retention does not stop for anything: not
-for the Scratchpad being switched off, and not for the instance being down.
+**Cleanup is the owner's, and it says the number first.**
+`GET /api/scratchpad/cleanup` answers how many entries a Cleanup would destroy
+now — every entry that is **not pinned** and was **last changed 30 days ago or
+earlier** — and the moment that count was made at:
 
-**Pinning is how an entry is kept**, and it is a field on the entry rather than
+```json
+{ "changed_before": "2026-08-15T08:30:00.123456Z", "count": 3 }
+```
+
+`POST /api/scratchpad/cleanup` with that `changed_before` sent back destroys
+exactly those, and answers `{ "removed": 3 }`. Sending the moment back means an
+entry that became old enough while the confirmation was on screen is not taken,
+and an entry edited or pinned in the meantime is not either; `removed` is never
+more than `count`. A `changed_before` less than 30 days ago is `validation`.
+Both are `forbidden` to agent access, whatever it may do to single entries:
+deleting everything old at once is the owner's, as emptying the Trash is.
+
+**The age counts from `updated_at`, not from `created_at`.** An entry pasted two
+months ago and edited this morning is not old, and an entry unpinned after a
+year counts as changed from the moment it was unpinned.
+
+**Pinning is how an entry is kept through every Cleanup**, and it is a field on the entry rather than
 an address of its own: `PUT` carries the text and the pin together, because a
 pin is a change to the entry and a second address carrying one boolean would be
 a second place the guard has to be got right.
@@ -1326,8 +1338,8 @@ application in its new state.
 
 `limit` bounds it, 1 to 1000, 200 by default. Newest capture first, with
 `has_more` and **no cursor**, for the reason the Trash gives. Each item carries
-its own `updated_at` and `expires_at`, so the list alone is enough to pin or
-delete from without a second read.
+its own `updated_at`, so the list alone is enough to pin or delete from without
+a second read.
 
 ### `POST /api/scratchpad/entries`
 
@@ -1337,7 +1349,7 @@ between.
 
 ### `GET /api/scratchpad/entries/{id}`
 
-One entry, with its `ETag`. An entry that was deleted or has expired is
+One entry, with its `ETag`. An entry that was deleted or taken by a Cleanup is
 `not-found` — never `deleted`, because nobody can have it back.
 
 ### `PUT /api/scratchpad/entries/{id}`
@@ -1352,6 +1364,19 @@ asks for what is already stored changes nothing and does not move `updated_at`
 Destroys it, with `If-Match`. `204`, and there is no way back. Read/write access
 to the Scratchpad is the whole of the access rule; this is the one destruction
 in this product an agent may make.
+
+### `GET /api/scratchpad/cleanup`
+
+The owner's alone. `{ "changed_before": "…", "count": 3 }`: how many unpinned
+entries were last changed at or before `changed_before`, which is 30 days before
+now. It destroys nothing.
+
+### `POST /api/scratchpad/cleanup`
+
+The owner's alone. `{ "changed_before": "…" }`, the moment the preview answered.
+Destroys every unpinned entry last changed at or before it and answers
+`{ "removed": 3 }`. A moment less than 30 days ago, or none, is `validation`.
+There is no way back.
 
 ### `GET /api/files`
 

@@ -5,32 +5,30 @@ using Personalaffe.Domain.Scratchpad;
 namespace Personalaffe.Application.Acts.Scratchpad;
 
 /// <summary>
-/// One Scratchpad entry, as a caller sees it: the text, the pin, and when the
-/// instance will destroy it.
+/// One Scratchpad entry, as a caller sees it: the text, the pin, and when it was
+/// put down and last changed.
 /// </summary>
 /// <remarks>
-/// <see cref="ExpiresAt"/> is worked out here, from the instance's retention,
-/// and never by a client or an endpoint. It is nothing at all while the entry is
-/// pinned, which is what "pinning is the answer to keep this" means on the wire.
+/// Nothing here says when it goes, because nothing decides that on its own: an
+/// entry stays until it is deleted or the owner's Cleanup takes it
+/// (<see cref="CleanUpTheScratchpad"/>), and a pinned one stays through that too.
 /// </remarks>
 public sealed record TheEntry(
     Guid Id,
     string Text,
     bool Pinned,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt,
-    DateTimeOffset? ExpiresAt)
+    DateTimeOffset UpdatedAt)
 {
     /// <summary>The version a guarded write has to be holding.</summary>
     public ContentVersion Version => ContentVersion.Of(UpdatedAt);
 
-    internal static TheEntry Of(ScratchpadEntry entry, TimeSpan retention) => new(
+    internal static TheEntry Of(ScratchpadEntry entry) => new(
         entry.Id,
         entry.Text,
         entry.Pinned,
         entry.CreatedAt,
-        entry.UpdatedAt,
-        entry.ExpiresAt(retention));
+        entry.UpdatedAt);
 }
 
 /// <summary>A page of the Scratchpad, and whether the limit cut it short.</summary>
@@ -40,7 +38,6 @@ public sealed record TheScratchpad(IReadOnlyList<TheEntry> Items, bool HasMore);
 public sealed class CaptureAnEntry(
     ReachingAnApplication reaching,
     IScratchpadEntries entries,
-    RetentionSettings retention,
     TimeProvider clock)
 {
     public async Task<TheEntry> ExecuteAsync(string? text, bool pinned, CancellationToken cancellationToken)
@@ -51,7 +48,7 @@ public sealed class CaptureAnEntry(
 
         await entries.AddAsync(entry, cancellationToken);
 
-        return TheEntry.Of(entry, retention.Scratchpad);
+        return TheEntry.Of(entry);
     }
 }
 
@@ -60,13 +57,13 @@ public sealed class CaptureAnEntry(
 /// </summary>
 /// <remarks>
 /// <strong>There is no cursor</strong>, for the reason the Trash already gives:
-/// a personal Scratchpad holds one person's notes over one retention period, and
-/// a limit with <c>has_more</c> is what keeps a runaway from becoming an
-/// unbounded response. Each item carries its own version and its expiry, so the
+/// a personal Scratchpad holds one person's notes, and a limit with
+/// <c>has_more</c> is what keeps a runaway from becoming an unbounded response.
+/// Each item carries its own version, so the
 /// list alone is enough to pin or delete from without a second read.
 /// </remarks>
 public sealed class ReadTheEntries(
-    ReachingAnApplication reaching, IScratchpadEntries entries, RetentionSettings retention)
+    ReachingAnApplication reaching, IScratchpadEntries entries)
 {
     public const int DefaultLimit = 200;
 
@@ -83,7 +80,7 @@ public sealed class ReadTheEntries(
         var found = await entries.ListAsync(wanted + 1, cancellationToken);
 
         return new TheScratchpad(
-            [.. found.Take(wanted).Select(entry => TheEntry.Of(entry, retention.Scratchpad))],
+            [.. found.Take(wanted).Select(entry => TheEntry.Of(entry))],
             found.Count > wanted);
     }
 
@@ -98,7 +95,7 @@ public sealed class ReadTheEntries(
 
 /// <summary>One entry, by its own address.</summary>
 public sealed class ReadAnEntry(
-    ReachingAnApplication reaching, IScratchpadEntries entries, RetentionSettings retention)
+    ReachingAnApplication reaching, IScratchpadEntries entries)
 {
     public async Task<TheEntry> ExecuteAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -106,7 +103,7 @@ public sealed class ReadAnEntry(
 
         var entry = await entries.FindAsync(id, cancellationToken) ?? throw Scratchpad.NoSuchEntry(id);
 
-        return TheEntry.Of(entry, retention.Scratchpad);
+        return TheEntry.Of(entry);
     }
 }
 
@@ -124,7 +121,6 @@ public sealed class ReadAnEntry(
 public sealed class RewriteAnEntry(
     ReachingAnApplication reaching,
     IScratchpadEntries entries,
-    RetentionSettings retention,
     TimeProvider clock)
 {
     public async Task<TheEntry> ExecuteAsync(
@@ -145,7 +141,7 @@ public sealed class RewriteAnEntry(
             await entries.SaveAsync(cancellationToken);
         }
 
-        return TheEntry.Of(entry, retention.Scratchpad);
+        return TheEntry.Of(entry);
     }
 }
 
@@ -194,7 +190,7 @@ internal static class Scratchpad
     /// </remarks>
     internal static Refusal NoSuchEntry(Guid id) => Refusal.NotFound(
         $"Nothing with the id {id} is in the Scratchpad. A Scratchpad entry is destroyed when it is "
-        + "deleted and when it expires, and there is no way back from either.");
+        + "deleted and when a Cleanup takes it, and there is no way back from either.");
 
     internal static void RequireCurrent(ScratchpadEntry entry, ContentVersion held)
     {

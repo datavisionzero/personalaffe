@@ -27,8 +27,8 @@ pea scratchpad list   # what is in the Scratchpad, newest first
 pea scratchpad add    # put a piece of text down, from a file or stdin
 pea scratchpad show   # the text of one entry, and nothing else
 pea scratchpad edit   # replace its text, its pin, or both
-pea scratchpad pin    # keep one: a pinned entry never expires
-pea scratchpad unpin  # put one back under the clock
+pea scratchpad pin    # keep one: no Cleanup takes a pinned entry
+pea scratchpad unpin  # let a Cleanup reach it again
 pea scratchpad rm     # destroy one. Permanent: there is no way back
 pea files ls          # what is in a folder, or in the top of the tree
 pea files put         # store a file, from a file or stdin
@@ -342,14 +342,14 @@ pea scratchpad list --limit 20
 ```
 
 ```
-0199f0c4-…	2026-09-14T08:30:00Z	-	2026-09-21T08:30:00Z	the wifi password is hunter2 …
-0199f0c3-…	2026-09-01T08:30:00Z	pinned	never	ssh key fingerprint
+0199f0c4-…	2026-09-14T08:30:00Z	-	2026-09-15T10:00:00Z	the wifi password is hunter2 …
+0199f0c3-…	2026-09-01T08:30:00Z	pinned	2026-09-01T08:30:00Z	ssh key fingerprint
 ```
 
 One line per entry, tab separated, newest capture first: the id, when it was
-captured, whether it is pinned, when it expires, and the first line of the text,
-shortened. A pinned entry expires `never`, which is a column rather than a
-blank. The whole text is what `show` is for.
+captured, whether it is pinned (`pinned` or `-`), when it was last changed, and
+the first line of the text, shortened. The last change is what a Cleanup goes
+by. The whole text is what `show` is for.
 
 An empty Scratchpad writes nothing to stdout and says so on stderr, so a
 pipeline reading it gets nothing rather than a sentence.
@@ -363,11 +363,11 @@ pea scratchpad add --text-file - --pinned < note.txt
 ```
 
 The text comes from a file or from stdin and never from an editor
-([Text in](#text-in)). `--pinned` pins it at capture, so that it never expires.
+([Text in](#text-in)). `--pinned` pins it at capture, so that no Cleanup takes it.
 
 **What goes to stdout is the id**, so that `id=$(pea scratchpad add --text-file -)`
-is the whole of what a script has to do to hold on to what it wrote. When it
-goes is said on stderr. `--json` is the entry as the API answered it.
+is the whole of what a script has to do to hold on to what it wrote. How long it
+stays is said on stderr. `--json` is the entry as the API answered it.
 
 ### `pea scratchpad show ID`
 
@@ -397,9 +397,9 @@ need the entry. A version that is no longer the entry's is exit 6.
 
 ### `pea scratchpad pin ID`, `pea scratchpad unpin ID`
 
-A pinned entry never expires. **Unpinning gives an entry a full period from that
-moment** rather than from its capture, so nothing disappears the instant it is
-let go.
+No Cleanup takes a pinned entry. **Unpinning counts as a change**, so an entry
+unpinned now is not old enough for a Cleanup however long ago it was
+captured.
 
 Both read the entry first, because one write carries the text and the pin
 together and the text has to go back with it.

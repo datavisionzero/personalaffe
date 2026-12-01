@@ -37,9 +37,8 @@ creates several sources of friction:
 - **Small needs lead to large products.** For a few personal pages, lists, or
   files, many standard applications are too broad, too specialized, or
   unnecessarily difficult to operate.
-- **Temporary and permanent content get mixed together.** A scratchpad should
-  clean itself up; personal knowledge should remain. A tool that treats both
-  alike either becomes cluttered or loses important information.
+- **Temporary and permanent content get mixed together.** Old clipboard notes
+  should be easy to clear when their owner is finished with them.
 - **AI agents cannot contribute reliably.** Data lives in interfaces without
   a suitable CLI, in local files on the wrong machine, or in services whose
   generic APIs require unnecessary calls and context.
@@ -96,9 +95,9 @@ complex roles and permissions.
    individually. Disabled areas disappear from navigation, the dashboard, and
    normal workflows without silently deleting their data. Their API and CLI
    operations are unavailable too; retention deadlines continue to run.
-6. **Temporary and permanent are deliberate properties.** The Scratchpad
-   cleans itself up; Knowledge persists. Retention is part of each area's
-   domain rather than an accidental side effect.
+6. **Temporary and permanent are deliberate properties.** The owner can clear
+   old Scratchpad entries in one action. Knowledge pages have a revision
+   history and can be restored from the Trash.
 7. **Simple to operate and back up.** One Compose file, few containers, clear
    configuration, and a documented backup and restore process for the database
    and files.
@@ -169,12 +168,12 @@ Key properties:
 - quick capture and content that is easy to copy,
 - a chronological view that makes entries easy to find again,
 - manual, permanent deletion of individual entries,
-- automatic deletion after a configurable period, seven days by default,
-- visibly pinned entries exempt from automatic expiry until unpinned,
-- full operation through the CLI.
+- owner-confirmed cleanup of unpinned entries last changed at least 30 days ago,
+- a preview of the number of entries eligible for cleanup,
+- CLI access for capturing, reading, updating, pinning and deleting individual entries.
 
 MVP entries are plain text only, and manual deletion is immediately permanent.
-Retention continues while the application is disabled. Direct conversion into
+Entries stay in place while the application is disabled. Direct conversion into
 knowledge pages or tasks is deferred.
 
 The Scratchpad is deliberately not a knowledge base, an operating-system
@@ -365,7 +364,7 @@ It includes:
    content; a simple configurable weather widget is part of the intended MVP
    provided it does not require a disproportionate external service.
 4. A Scratchpad with quick text entry, copying, manual deletion, and
-   configurable automatic retention.
+   owner-confirmed cleanup.
 5. A Markdown knowledge base with a page hierarchy, stable links, editing and
    preview, simple revision history, search, and an open export format.
 6. Simple to-do lists with task status and optional due dates.
@@ -448,8 +447,8 @@ details can be settled within their owning epics without reopening the scope:
 
 1. **Knowledge:** exact hierarchy limit, stable address syntax, revision
    retention, and export packaging. Use the existing affe Markdown components.
-2. **Scratchpad:** configuration ranges and the precise expiry behavior after
-   unpinning an entry.
+2. **Scratchpad:** cleanup now follows the owner-confirmed workflow in
+   [ADR 0011](docs/adr/0011-the-scratchpad-keeps-what-it-is-given-until-the-owner-cleans-it-up.md).
 3. **Tasks:** due-date display conventions, description presentation, and
    ordering interactions.
 4. **Files:** default size limits and total quota, filename collision handling,
@@ -469,5 +468,5 @@ details can be settled within their owning epics without reopening the scope:
     following the established affe conventions.
 
 Module deactivation blocks content access through web, API, and CLI, while
-retention deadlines and cleanup continue. Re-enabling restores access to the
+Trash retention deadlines continue. Re-enabling restores access to the
 remaining data. These are settled rules, not open questions.

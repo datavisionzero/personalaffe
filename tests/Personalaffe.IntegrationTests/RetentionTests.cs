@@ -1,7 +1,6 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 using Personalaffe.Application.Ports;
 using Personalaffe.Domain;
 using Personalaffe.Domain.Scratchpad;
@@ -9,7 +8,7 @@ using Personalaffe.Domain.Scratchpad;
 namespace Personalaffe.IntegrationTests;
 
 /// <summary>
-/// The clock behind the two periods this instance keeps things for: that it
+/// The clock behind the Trash's period, and that the Scratchpad is not on it: that it
 /// runs inside the application, that it catches up after an outage, that two
 /// instances do the Trash's work once, and what an unusable retention does to
 /// the start.
@@ -87,15 +86,14 @@ public sealed class RetentionTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task An_unpinned_entry_past_the_deadline_goes_and_one_inside_it_stays()
+    public async Task Nothing_in_the_scratchpad_is_swept_however_old_it_is()
     {
         var now = DateTimeOffset.UtcNow;
-        var period = RetentionSettings.Default.Scratchpad;
 
         var connectionString = await SeededAsync(
             now,
-            ScratchpadEntry.Capture("a second past the deadline", false, now - period - TimeSpan.FromSeconds(1)),
-            ScratchpadEntry.Capture("a second inside it", false, now - period + TimeSpan.FromSeconds(1)),
+            ScratchpadEntry.Capture("a year untouched", false, now.AddDays(-365)),
+            ScratchpadEntry.Capture("a month and a day untouched", false, now.AddDays(-31)),
             ScratchpadEntry.Capture("pinned a year ago", true, now.AddDays(-365)));
 
         await using var instance = Sweeping(connectionString, now);
@@ -103,106 +101,51 @@ public sealed class RetentionTests(PostgresFixture postgres)
         using var ready = await client.GetAsync("/api/health/ready", Token);
         Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
 
-        // The boundary is exact because the instance's clock is the one this
-        // test placed the entries against, not because the test waited.
-        var left = await SweptAsync(connectionString, 2);
+        // The loop has started and its first round runs at start; give it the
+        // time it takes and then look. An entry goes only when somebody deletes
+        // it or confirms a Cleanup — never because a clock said so.
+        await Eventually(() => Said(instance, "Trash retention is", "30 days"));
+        await Task.Delay(TimeSpan.FromSeconds(2), Token);
 
-        Assert.Equal(["a second inside it", "pinned a year ago"], left.Order(StringComparer.Ordinal));
+        await using var context = AnInstance.ContextFor(connectionString);
+        var left = await context.ScratchpadEntries.Select(entry => entry.Text).ToListAsync(Token);
 
-        // And what it said about it: a count, and never a word of what the
-        // owner wrote.
-        Assert.Contains(
-            instance.Logged,
-            line => line.Contains("Swept the Scratchpad", StringComparison.Ordinal));
-        Assert.DoesNotContain(
-            instance.Logged,
-            line => line.Contains("a second past the deadline", StringComparison.Ordinal));
+        Assert.Equal(
+            ["a month and a day untouched", "a year untouched", "pinned a year ago"],
+            left.Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public async Task A_pinned_entry_survives_and_unpinning_it_starts_a_full_period()
+    public async Task A_scratchpad_retention_left_over_from_an_older_release_is_ignored()
     {
-        var now = DateTimeOffset.UtcNow;
-        var period = RetentionSettings.Default.Scratchpad;
+        // The variable existed until the Scratchpad stopped expiring. An
+        // operator who still has it in their environment, even with a value the
+        // old release refused, gets an instance that starts.
+        await using var instance = AnInstance.Configured(
+            await postgres.CreateDatabaseAsync(),
+            new Dictionary<string, string?> { ["PERSONALAFFE_SCRATCHPAD_RETENTION"] = "a week" });
 
-        // Captured long ago, pinned, and let go a minute ago: the period runs
-        // from the unpinning and not from the capture, so it is nowhere near
-        // the deadline.
-        var unpinned = ScratchpadEntry.Capture("pinned for a year", true, now.AddDays(-365));
-        unpinned.Unpin(now.AddMinutes(-1));
-
-        // The same entry, unpinned a full period and a minute ago: that one is
-        // past the deadline and goes.
-        var older = ScratchpadEntry.Capture("pinned, then let go", true, now.AddDays(-365));
-        older.Unpin(now - period - TimeSpan.FromMinutes(1));
-
-        var connectionString = await SeededAsync(
-            now, unpinned, older, ScratchpadEntry.Capture("still pinned", true, now.AddDays(-365)));
-
-        await using var instance = Sweeping(connectionString, now);
         using var client = instance.CreateClient();
         using var ready = await client.GetAsync("/api/health/ready", Token);
 
-        var left = await SweptAsync(connectionString, 2);
-
-        Assert.Equal(["pinned for a year", "still pinned"], left.Order(StringComparer.Ordinal));
+        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
     }
 
     [Fact]
-    public async Task Switching_the_scratchpad_off_changes_nothing_about_its_sweep()
-    {
-        var now = DateTimeOffset.UtcNow;
-        var period = RetentionSettings.Default.Scratchpad;
-
-        var connectionString = await SeededAsync(
-            now,
-            ScratchpadEntry.Capture("expired while it was off", false, now - period - TimeSpan.FromDays(1)),
-            ScratchpadEntry.Capture("not expired yet", false, now.AddHours(-1)));
-
-        await SwitchedOffAsync(connectionString);
-
-        await using var instance = Sweeping(connectionString, now);
-        using var client = instance.CreateClient();
-        using var ready = await client.GetAsync("/api/health/ready", Token);
-
-        // Disabling hides an application; it does not suspend a deadline, and
-        // switching it back on must not reveal something that should have gone
-        // while it was off.
-        var left = await SweptAsync(connectionString, 1);
-
-        Assert.Equal(["not expired yet"], left);
-    }
-
-    [Fact]
-    public async Task A_scratchpad_retention_the_instance_will_not_accept_stops_the_start()
+    public async Task The_instance_says_its_period_when_it_starts()
     {
         await using var instance = AnInstance.Configured(
             await postgres.CreateDatabaseAsync(),
-            new Dictionary<string, string?> { [RetentionSettings.ScratchpadVariable] = "a week" });
-
-        await Assert.ThrowsAnyAsync<Exception>(() => Task.Run(() => instance.CreateClient(), Token));
-    }
-
-    [Fact]
-    public async Task The_instance_says_both_periods_when_it_starts()
-    {
-        await using var instance = AnInstance.Configured(
-            await postgres.CreateDatabaseAsync(),
-            new Dictionary<string, string?>
-            {
-                [RetentionSettings.Variable] = "45",
-                [RetentionSettings.ScratchpadVariable] = "3",
-            });
+            new Dictionary<string, string?> { [RetentionSettings.Variable] = "45" });
 
         using var client = instance.CreateClient();
         using var ready = await client.GetAsync("/api/health/ready", Token);
 
-        // Two lines, one per period, so that an operator reading a container's
-        // first second can see both numbers without asking. The value is
-        // matched apart from the sentence because a structured sink renders a
-        // property its own way.
+        // The value is matched apart from the sentence because a structured
+        // sink renders a property its own way.
         await Eventually(() => Said(instance, "Trash retention is", "45 days"));
-        await Eventually(() => Said(instance, "The Scratchpad keeps an unpinned entry for", "3 days"));
+        Assert.DoesNotContain(
+            instance.Logged, line => line.Contains("The Scratchpad keeps", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -309,22 +252,6 @@ public sealed class RetentionTests(PostgresFixture postgres)
         AnInstance.AgainstWith(
             connectionString, services => services.AddSingleton<TimeProvider>(new Fixed(now)));
 
-    /// <summary>What the sweep left, once it has left that many.</summary>
-    private async Task<IReadOnlyList<string>> SweptAsync(string connectionString, int expected)
-    {
-        IReadOnlyList<string> left = [];
-
-        await Eventually(async () =>
-        {
-            await using var context = AnInstance.ContextFor(connectionString);
-            left = await context.ScratchpadEntries.Select(entry => entry.Text).ToListAsync(Token);
-
-            return left.Count == expected;
-        });
-
-        return left;
-    }
-
     private static bool Said(AnInstance instance, string sentence, string value) =>
         instance.Logged.Any(line =>
             line.Contains(sentence, StringComparison.Ordinal)
@@ -348,16 +275,5 @@ public sealed class RetentionTests(PostgresFixture postgres)
         }
 
         Assert.Fail("The instance never got there.");
-    }
-
-    private async Task SwitchedOffAsync(string connectionString)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(Token);
-
-        await using var command = new NpgsqlCommand(
-            "update application set enabled = false where application = 'scratchpad'", connection);
-
-        Assert.Equal(1, await command.ExecuteNonQueryAsync(Token));
     }
 }

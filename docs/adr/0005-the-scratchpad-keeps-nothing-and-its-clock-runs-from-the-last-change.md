@@ -1,5 +1,10 @@
 # The Scratchpad keeps nothing, and its clock runs from the last change
 
+> **Partly superseded by
+> [ADR 0011](./0011-the-scratchpad-keeps-what-it-is-given-until-the-owner-cleans-it-up.md).**
+> There is no sweep and no `PERSONALAFFE_SCRATCHPAD_RETENTION` any more; old
+> entries leave through the owner's Cleanup. The rest of this record stands.
+
 PERSONAL-E5 is the first content in this workspace, and the first application to
 inherit what PERSONAL-E2, PERSONAL-E3 and PERSONAL-E4 built. Most of what it
 does is therefore *not* a decision: it opens every act on

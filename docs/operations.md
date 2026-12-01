@@ -324,7 +324,6 @@ of them ends with.
 | `PERSONALAFFE_MAX_FILE_MIB` | `64` | Whole mebibytes, 1 to 1048576. How large one stored file may be. | `… is a whole number of mebibytes.`, `… is between 1 and 1048576 MiB.`, or `… is larger than PERSONALAFFE_MAX_STORAGE_MIB, so no file could ever be stored.` |
 | `PERSONALAFFE_MAX_STORAGE_MIB` | `5120` | Whole mebibytes, 1 to 1048576. How much the Files application may store in all, what is in the Trash included. Must not be smaller than the per-file limit. | The same two lines, about this variable. |
 | `PERSONALAFFE_TRASH_RETENTION` | `30` | Whole days, 1 to 3650. How long deleted knowledge pages, tasks, lists, files and folders stay recoverable. See below. | `… is a whole number of days.` or `… is between 1 and 3650 days.` |
-| `PERSONALAFFE_SCRATCHPAD_RETENTION` | `7` | Whole days, 1 to 3650. How long an unpinned Scratchpad entry lasts after it was last changed. See below. | The same two lines, about this variable. |
 | `PERSONALAFFE_WEATHER` | `on` | `on` or `off`. Whether this instance asks anybody outside it about the weather. Off disables weather requests. See below. | `… is on or off.` |
 | `PERSONALAFFE_WEATHER_FRESHNESS` | `15` | Whole minutes, 1 to 1440. How long a reading is held before the provider is asked again. | `… is a whole number of minutes.` or `… is between 1 and 1440 minutes.` |
 | `PERSONALAFFE_TRUSTED_PROXY` | unset | Which peers may speak for the caller: an address, a CIDR network, a comma-separated list of either, or `all`. Unset, nobody may. See below. | `…: 10.0.0.999 is neither an IP address nor ``all``.`, or `… neither a CIDR network nor ``all``.` for an entry with a `/` in it. |
@@ -520,41 +519,24 @@ fifteen seconds.
 **Attribution is not optional.** What a free provider is paid in is the credit
 that travels with every answer; both clients show it beside the number.
 
-## The Scratchpad empties itself too
+## The Scratchpad does not empty itself
 
-`PERSONALAFFE_SCRATCHPAD_RETENTION` is how long an unpinned Scratchpad entry
-lasts. Seven days by default.
+**Nothing in the Scratchpad expires.** An entry stays until somebody deletes it
+or the owner runs **Cleanup** on the Scratchpad screen. There is no sweep and no
+period to configure.
 
-**These are two periods and not one.** Thirty days for what was deleted and can
-be had back, seven for what was never meant to last. They answer different
-questions — how long a mistake can be undone, and how long a note pasted between
-two devices is worth keeping — and one number would have to be wrong for one of
-them.
-
-**The period counts from when an entry was last changed**, not from when it was
-captured. An entry edited this morning does not disappear tonight because it was
-pasted a week ago, and an entry unpinned after a year gets a full period from the
-moment it was unpinned rather than going on the next sweep.
-
-**A pinned entry never expires.** Pinning is the owner's answer to "keep this",
-and it is the only one: there is no per-entry expiry and no notice before
-something goes. The list shows `expires_at` for every entry that has one.
+**Cleanup takes what is old and not pinned.** It removes every entry that is not
+pinned and has not been changed for 30 days, and the confirmation says how many
+that is before anything goes. The age counts from the last change, not from the
+capture. A pinned entry stays through every Cleanup. Agent access cannot run one.
 
 **Deletion here is immediate and final.** A Scratchpad entry is not set aside,
 does not appear in the Trash, and cannot be restored — by the owner, by an
-agent, or by an operator with a shell. The backup is the only way back, which is
-the same thing as saying there is none.
+agent, or by an operator with a shell. The backup is the only way back.
 
-It runs in the same loop as the Trash's sweep, on the same clock, at start and
-once an hour. The two are independent: one that fails is logged and the other
-still runs. A week of downtime costs nothing here either — the sweep works from
-the deadline — and switching the Scratchpad off changes nothing about it, which
-is the same promise the Trash makes.
-
-```
-The Scratchpad keeps an unpinned entry for 7 days after it was last changed.
-Swept the Scratchpad: removed 3 expired entry/entries.
-```
+`PERSONALAFFE_SCRATCHPAD_RETENTION` existed until this changed and is now
+ignored. An instance that still has it set starts as before; remove it from your
+environment when convenient.
 
 ## Behind a reverse proxy
 

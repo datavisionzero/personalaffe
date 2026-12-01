@@ -48,6 +48,8 @@ that empties it whether the application is switched on or off (PERSONAL-35),
 (PERSONAL-37), and the suite and the record that close it (PERSONAL-38). What
 the epic decided is
 [ADR 0005](./adr/0005-the-scratchpad-keeps-nothing-and-its-clock-runs-from-the-last-change.md).
+The sweep has since been replaced by the owner's Cleanup:
+[ADR 0011](./adr/0011-the-scratchpad-keeps-what-it-is-given-until-the-owner-cleans-it-up.md).
 
 **PERSONAL-E6 is complete**: the file, the folder and the address their bytes
 live at (PERSONAL-39), the ten endpoints over them and the reference a rename
@@ -81,7 +83,7 @@ the record that close it (PERSONAL-61). What the epic decided is
 [ADR 0009](./adr/0009-the-index-is-a-column-and-the-weather-waits-on-nobody.md).
 
 **All four applications are here, and one question reaches all of them.** An
-instance captures plain text, lists it, pins it, expires it and destroys it; it
+instance captures plain text, lists it, pins it and deletes it on request; it
 stores files in folders and hands them back byte for byte; it keeps lasting
 notes as Markdown in a tree, with a history behind every page and an export
 anybody can read; and it keeps personal commitments in named lists, in an order
@@ -297,7 +299,7 @@ context, the migrator, five tables and their stores, six migrations,
 
 Implemented for the Scratchpad (PERSONAL-E5): `Domain/Scratchpad/` with
 `ScratchpadEntry`, `Application/Ports/IScratchpadEntries`,
-`Application/Acts/Scratchpad/` with the five acts and `ExpireTheEntries`,
+`Application/Acts/Scratchpad/` with the five acts, `ReadTheCleanup` and `CleanUpTheScratchpad`,
 `Persistence/ScratchpadEntries` with its configuration and migration, and
 `Http/ScratchpadEndpoints`.
 

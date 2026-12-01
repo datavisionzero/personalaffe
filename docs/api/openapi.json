@@ -2274,6 +2274,126 @@
         }
       }
     },
+    "/api/scratchpad/cleanup": {
+      "get": {
+        "tags": [
+          "personalaffe"
+        ],
+        "summary": "How many unpinned entries a Cleanup would destroy now. The owner's alone.",
+        "operationId": "ReadScratchpadCleanup",
+        "responses": {
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScratchpadCleanupResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "personalaffe"
+        ],
+        "summary": "Destroy every unpinned entry last changed at or before the moment a preview answered. There is no way back from this. The owner's alone.",
+        "operationId": "CleanUpScratchpad",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CleanUpScratchpadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScratchpadCleanedUpResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/files": {
       "get": {
         "tags": [
@@ -8450,6 +8570,22 @@
         },
         "additionalProperties": false
       },
+      "CleanUpScratchpadRequest": {
+        "required": [
+          "changed_before"
+        ],
+        "type": "object",
+        "properties": {
+          "changed_before": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
       "CodeRequest": {
         "required": [
           "code"
@@ -8470,8 +8606,7 @@
           "id",
           "preview",
           "pinned",
-          "updated_at",
-          "expires_at"
+          "updated_at"
         ],
         "type": "object",
         "properties": {
@@ -8487,13 +8622,6 @@
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time"
-          },
-          "expires_at": {
-            "type": [
-              "null",
-              "string"
-            ],
             "format": "date-time"
           }
         },
@@ -9544,14 +9672,44 @@
         },
         "additionalProperties": false
       },
+      "ScratchpadCleanedUpResponse": {
+        "required": [
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScratchpadCleanupResponse": {
+        "required": [
+          "changed_before",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "changed_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "ScratchpadEntryResponse": {
         "required": [
           "id",
           "text",
           "pinned",
           "created_at",
-          "updated_at",
-          "expires_at"
+          "updated_at"
         ],
         "type": "object",
         "properties": {
@@ -9571,13 +9729,6 @@
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time"
-          },
-          "expires_at": {
-            "type": [
-              "null",
-              "string"
-            ],
             "format": "date-time"
           }
         },

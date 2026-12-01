@@ -44,11 +44,18 @@ public sealed class ScratchpadEntries(PersonalaffeDbContext context) : IScratchp
         return GuardedSave.SaveAsync(context, "The entry", cancellationToken);
     }
 
-    public Task<int> ExpireAsync(DateTimeOffset expiredBefore, CancellationToken cancellationToken) =>
-        context.ScratchpadEntries
-            .Where(entry => !entry.Pinned && entry.UpdatedAt <= expiredBefore)
-            // One statement, and no change tracking: the sweep is the instance
-            // acting on a deadline and has nothing to say about the rows it
-            // removes beyond how many there were.
-            .ExecuteDeleteAsync(cancellationToken);
+    public Task<int> CountUnchangedSinceAsync(DateTimeOffset changedBefore, CancellationToken cancellationToken) =>
+        UnchangedSince(changedBefore).CountAsync(cancellationToken);
+
+    public Task<int> RemoveUnchangedSinceAsync(DateTimeOffset changedBefore, CancellationToken cancellationToken) =>
+        // One statement, and no change tracking: a Cleanup has nothing to say
+        // about the rows it removes beyond how many there were.
+        UnchangedSince(changedBefore).ExecuteDeleteAsync(cancellationToken);
+
+    /// <summary>
+    /// What a Cleanup reaches, written once so that the count the owner is shown
+    /// and the rows that are then removed can never be two different questions.
+    /// </summary>
+    private IQueryable<ScratchpadEntry> UnchangedSince(DateTimeOffset changedBefore) =>
+        context.ScratchpadEntries.Where(entry => !entry.Pinned && entry.UpdatedAt <= changedBefore);
 }

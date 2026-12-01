@@ -27,11 +27,9 @@ public sealed record TheTile(
 }
 
 /// <summary>
-/// One Scratchpad entry on the home page: enough of it to recognise, and when
-/// the instance will destroy it.
+/// One Scratchpad entry on the home page: enough of it to recognise.
 /// </summary>
-public sealed record TheLatestEntry(
-    Guid Id, string Preview, bool Pinned, DateTimeOffset UpdatedAt, DateTimeOffset? ExpiresAt);
+public sealed record TheLatestEntry(Guid Id, string Preview, bool Pinned, DateTimeOffset UpdatedAt);
 
 /// <summary>
 /// The home page: which tiles are on it, and what is in the ones that are.
@@ -82,7 +80,6 @@ public sealed class ReadTheDashboard(
     IDashboardTiles tiles,
     IDashboard dashboard,
     ReachingAnApplication reaching,
-    RetentionSettings retention,
     BookmarkActs bookmarks)
 {
     /// <summary>
@@ -138,11 +135,7 @@ public sealed class ReadTheDashboard(
         entry.Id,
         entry.Text.Length > PreviewLength ? entry.Text[..PreviewLength] : entry.Text,
         entry.Pinned,
-        entry.UpdatedAt,
-        // Worked out here, from the instance's retention, exactly as the
-        // Scratchpad's own screen has it (TheEntry): a pinned entry has no
-        // expiry at all, which is what pinning means.
-        entry.Pinned ? null : entry.UpdatedAt + retention.Scratchpad);
+        entry.UpdatedAt);
 
     private Task<bool> OfferedAsync(
         Caller who, DashboardTile tile, CancellationToken cancellationToken) =>
