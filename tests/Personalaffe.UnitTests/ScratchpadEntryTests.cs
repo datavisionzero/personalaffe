@@ -79,6 +79,15 @@ public sealed class ScratchpadEntryTests
     }
 
     [Fact]
+    public void Rewriting_stored_text_preserves_its_final_blank_line_and_version()
+    {
+        var entry = ScratchpadEntry.Capture("note\r\n\r\n", pinned: false, Now);
+        Assert.False(entry.Rewrite(entry.Text, Now.AddMinutes(1)));
+        Assert.Equal("note\r\n", entry.Text);
+        Assert.Equal(Now, entry.UpdatedAt);
+    }
+
+    [Fact]
     public void Editing_an_entry_makes_it_changed_now_whenever_it_was_captured()
     {
         var entry = ScratchpadEntry.Capture("a note", pinned: false, Now);
