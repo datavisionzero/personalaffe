@@ -130,9 +130,12 @@ internal static class TheFiles
             return;
         }
 
-        await FolderAsync(files, retention, id, cancellationToken);
-
         var (chain, _) = await files.ChainAsync(id, cancellationToken);
+        var folder = chain.FirstOrDefault() ?? throw NoSuchFolder(id);
+        if (folder.IsDeleted())
+        {
+            throw folder.Gone($"The folder `{folder.Name}`", retention.Trash);
+        }
 
         if (chain.Count + depthBelow + 1 > Folder.MaxDepth)
         {

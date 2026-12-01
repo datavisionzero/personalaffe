@@ -28,7 +28,7 @@ namespace Personalaffe.Infrastructure.Persistence;
 /// </para>
 /// </remarks>
 public sealed class FilesTrash(
-    PersonalaffeDbContext context, IFileBytes bytes, RetentionSettings retention) : ITrash
+    PersonalaffeDbContext context, IStoredFiles storage, IFileBytes bytes, RetentionSettings retention) : ITrash
 {
     public WorkspaceApplication Application => WorkspaceApplication.Files;
 
@@ -60,6 +60,7 @@ public sealed class FilesTrash(
     public async Task<RestoredTo?> RestoreAsync(
         Guid id, ContentVersion held, string? restoreAs, CancellationToken cancellationToken)
     {
+        await using var change = await storage.BeginTreeChangeAsync(cancellationToken);
         var (folders, files) = await EverythingAsync(cancellationToken);
 
         var folder = folders.FirstOrDefault(candidate => candidate.Id == id && candidate.IsDeleted());
@@ -124,6 +125,13 @@ public sealed class FilesTrash(
         foreach (var ancestor in folders.Where(
                      candidate => candidate.Id != id && plan.Restore.Contains(candidate.Id)))
         {
+            if (TakenIn(folders, files, ancestor.ParentId, ancestor.Id).Contains(ancestor.Name, FileName.Comparer))
+            {
+                throw Refusal.Conflict(
+                    $"A live entry is already called `{ancestor.Name}` where this file or folder's ancestor "
+                    + "would return. Move or rename that entry, or restore the ancestor under another name.");
+            }
+
             ancestor.Restore();
             ancestor.Touch(now);
         }
@@ -142,6 +150,7 @@ public sealed class FilesTrash(
         }
 
         await GuardedSave.SaveAsync(context, folder is null ? "The file" : "The folder", cancellationToken);
+        await change.CommitAsync(cancellationToken);
 
         return new RestoredTo(
             WorkspaceApplication.Files,
@@ -155,6 +164,7 @@ public sealed class FilesTrash(
 
     public async Task<bool> RemoveAsync(Guid id, ContentVersion held, CancellationToken cancellationToken)
     {
+        await using var change = await storage.BeginTreeChangeAsync(cancellationToken);
         var (folders, files) = await EverythingAsync(cancellationToken);
 
         var folder = folders.FirstOrDefault(candidate => candidate.Id == id && candidate.IsDeleted());
@@ -172,7 +182,7 @@ public sealed class FilesTrash(
 
         if (file is not null)
         {
-            await RemoveAsync([file], [], cancellationToken);
+            await RemoveAsync([file], [], change, cancellationToken);
             return true;
         }
 
@@ -182,28 +192,32 @@ public sealed class FilesTrash(
         // something nobody selected.
         var (goingFolders, goingFiles) = WentWith(folders, files, folder!.Id, folder.DeletedAt);
 
-        await RemoveAsync(goingFiles, goingFolders, cancellationToken);
+        await RemoveAsync(goingFiles, goingFolders, change, cancellationToken);
 
         return true;
     }
 
     public async Task<int> EmptyAsync(CancellationToken cancellationToken)
     {
+        await using var change = await storage.BeginTreeChangeAsync(cancellationToken);
         var (folders, files) = await EverythingAsync(cancellationToken);
 
         return await RemoveAsync(
             [.. files.Where(file => file.IsDeleted())],
             [.. folders.Where(folder => folder.IsDeleted())],
+            change,
             cancellationToken);
     }
 
     public async Task<int> PurgeAsync(DateTimeOffset expiredBefore, CancellationToken cancellationToken)
     {
+        await using var change = await storage.BeginTreeChangeAsync(cancellationToken);
         var (folders, files) = await EverythingAsync(cancellationToken);
 
         return await RemoveAsync(
             [.. files.Where(file => file.DeletedAt is { } at && at <= expiredBefore)],
             [.. folders.Where(folder => folder.DeletedAt is { } at && at <= expiredBefore)],
+            change,
             cancellationToken);
     }
 
@@ -220,6 +234,7 @@ public sealed class FilesTrash(
     private async Task<int> RemoveAsync(
         IReadOnlyList<StoredFile> files,
         IReadOnlyList<Folder> folders,
+        IFileTreeChange change,
         CancellationToken cancellationToken)
     {
         if (files.Count == 0 && folders.Count == 0)
@@ -231,6 +246,7 @@ public sealed class FilesTrash(
         context.Folders.RemoveRange(folders);
 
         await context.SaveChangesAsync(cancellationToken);
+        await change.CommitAsync(cancellationToken);
 
         foreach (var file in files)
         {
@@ -286,11 +302,12 @@ public sealed class FilesTrash(
         IReadOnlyList<Folder> folders, Guid? from)
     {
         var chain = new List<Placement>();
+        var visited = new HashSet<Guid>();
         var walking = from;
 
         while (walking is { } id)
         {
-            if (folders.FirstOrDefault(candidate => candidate.Id == id) is not { } folder)
+            if (!visited.Add(id) || folders.FirstOrDefault(candidate => candidate.Id == id) is not { } folder)
             {
                 return (chain, false);
             }

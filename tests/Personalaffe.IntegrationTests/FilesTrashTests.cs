@@ -81,6 +81,36 @@ public sealed class FilesTrashTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Restoring_a_file_competes_with_a_folder_claiming_its_name()
+    {
+        await using var area = await AFileArea.StartedAsync(postgres, Token);
+        var file = await area.UploadAsync("notes", Bytes, null, Token);
+        await area.DiscardFileAsync(file.Id, file.Version, Token);
+        var entry = Assert.Single((await area.TrashAsync(Token))["items"]!.AsArray());
+        var responses = await area.CompeteAsync(
+            () => area.RestoreAsync(file.Id, Versions.Of(entry!), Token),
+            () => area.MakeFolderAsync("Notes", null, Token), Token);
+        Assert.Single(responses, response => response.Status is HttpStatusCode.Created or HttpStatusCode.OK);
+        Assert.Single(responses, response => response.Code == "conflict");
+    }
+
+    [Fact]
+    public async Task Restoring_a_child_checks_the_name_of_every_returning_ancestor()
+    {
+        await using var area = await AFileArea.StartedAsync(postgres, Token);
+        var folder = await area.MakeFolderAsync("Notes", null, Token);
+        var file = await area.UploadAsync("entry", Bytes, folder.Id, Token);
+        await area.DiscardFileAsync(file.Id, file.Version, Token);
+        await area.DiscardFolderAsync(folder.Id, folder.Version, Token);
+        await area.MakeFolderAsync("notes", null, Token);
+        var items = (await area.TrashAsync(Token))["items"]!.AsArray();
+        var entry = items.Single(item => item!["id"]!.GetValue<Guid>() == file.Id);
+        var response = await area.RestoreAsync(file.Id, Versions.Of(entry!), Token);
+        Assert.Equal("conflict", response.Code);
+        Assert.Equal(2, (await area.TrashAsync(Token))["items"]!.AsArray().Count);
+    }
+
+    [Fact]
     public async Task A_name_taken_while_it_was_in_the_trash_is_a_conflict_and_never_a_silent_rename()
     {
         await using var area = await AFileArea.StartedAsync(postgres, Token);

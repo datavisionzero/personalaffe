@@ -11,6 +11,12 @@ namespace Personalaffe.Application.Ports;
 public sealed record TheContents(
     IReadOnlyList<Folder> Chain, IReadOnlyList<Folder> Folders, IReadOnlyList<StoredFile> Files);
 
+/// <summary>One change to the shared file and folder namespace. Disposal rolls back unfinished work.</summary>
+public interface IFileTreeChange : IAsyncDisposable
+{
+    Task CommitAsync(CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Where the Files application's metadata is kept: the two tables and the tree
 /// they make (<see cref="StoredFile"/>, <see cref="Folder"/>).
@@ -74,8 +80,11 @@ public interface IStoredFiles
     /// </remarks>
     Task<long> StoredBytesAsync(CancellationToken cancellationToken);
 
-    /// <summary>Serializes the final quota check with file writes until the current upload commits.</summary>
-    Task LockQuotaAsync(CancellationToken cancellationToken);
+    /// <summary>Begins a transaction and serializes changes to names and ancestry before reading the tree.</summary>
+    Task<IFileTreeChange> BeginTreeChangeAsync(CancellationToken cancellationToken);
+
+    /// <summary>Acquires the same lock for an upload that already has a transaction.</summary>
+    Task LockTreeAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// Whether something in <paramref name="folder"/> is already called

@@ -149,6 +149,19 @@ public sealed class UploadAFile(
         return await files.DuringUploadAsync(async () =>
         {
             var arrived = await ReceiveAsync(content, id, roomFreedBy: 0, cancellationToken);
+            try
+            {
+                // The destination may have moved, disappeared, or acquired a
+                // namesake while the body was arriving. The tree lock now holds.
+                await TheFiles.RoomAtAsync(files, retention, folder, depthBelow: 0, cancellationToken);
+                await TheFiles.NameIsFreeAsync(files, folder, accepted, itself: null, cancellationToken);
+            }
+            catch (Refusal)
+            {
+                await bytes.RemoveAsync(id, CancellationToken.None);
+                throw;
+            }
+
             var file = StoredFile.Stored(id, accepted, folder, arrived.Size, mediaType, now);
             // A lost database reply can mean the commit succeeded. Only the tidy-up,
             // after checking the stored references, can safely reclaim these bytes.
@@ -197,7 +210,7 @@ public sealed class UploadAFile(
 
         // Other uploads can use the same free space while the body arrives.
         // Hold the quota check and the row write together for the commit.
-        await files.LockQuotaAsync(cancellationToken);
+        await files.LockTreeAsync(cancellationToken);
         used = await files.StoredBytesAsync(cancellationToken) - roomFreedBy;
         if (arrived.Size > storage.MaxTotalBytes - used)
         {

@@ -15,6 +15,7 @@ public sealed class MakeAFolder(
         string? name, Guid? parent, CancellationToken cancellationToken)
     {
         await reaching.ToWriteAsync(WorkspaceApplication.Files, cancellationToken);
+        await using var change = await files.BeginTreeChangeAsync(cancellationToken);
 
         var accepted = FileName.Accepted(name);
 
@@ -25,6 +26,7 @@ public sealed class MakeAFolder(
 
         await files.AddAsync(folder, cancellationToken);
 
+        await change.CommitAsync(cancellationToken);
         return TheFolder.Of(folder);
     }
 }
@@ -49,6 +51,7 @@ public sealed class MoveOrRenameAFile(
         Guid id, string? name, Guid? folder, ContentVersion held, CancellationToken cancellationToken)
     {
         await reaching.ToWriteAsync(WorkspaceApplication.Files, cancellationToken);
+        await using var change = await files.BeginTreeChangeAsync(cancellationToken);
 
         var file = await TheFiles.FileAsync(files, retention, id, cancellationToken);
 
@@ -64,6 +67,7 @@ public sealed class MoveOrRenameAFile(
             await files.SaveAsync("The file", cancellationToken);
         }
 
+        await change.CommitAsync(cancellationToken);
         return TheFile.Of(file);
     }
 
@@ -113,6 +117,7 @@ public sealed class MoveOrRenameAFolder(
         Guid id, string? name, Guid? parent, ContentVersion held, CancellationToken cancellationToken)
     {
         await reaching.ToWriteAsync(WorkspaceApplication.Files, cancellationToken);
+        await using var change = await files.BeginTreeChangeAsync(cancellationToken);
 
         var folder = await TheFiles.FolderAsync(files, retention, id, cancellationToken);
 
@@ -137,6 +142,7 @@ public sealed class MoveOrRenameAFolder(
             await files.SaveAsync("The folder", cancellationToken);
         }
 
+        await change.CommitAsync(cancellationToken);
         return TheFolder.Of(folder);
     }
 
@@ -185,11 +191,13 @@ public sealed class DiscardAFile(
     public async Task ExecuteAsync(Guid id, ContentVersion held, CancellationToken cancellationToken)
     {
         var who = await reaching.ToWriteAsync(WorkspaceApplication.Files, cancellationToken);
+        await using var change = await files.BeginTreeChangeAsync(cancellationToken);
         var file = await TheFiles.FileAsync(files, retention, id, cancellationToken);
 
         MoveOrRenameAFile.Current(file.Version, held, "The file");
 
         await files.DeleteAsync(file, who, clock.GetUtcNow(), cancellationToken);
+        await change.CommitAsync(cancellationToken);
     }
 }
 
@@ -212,10 +220,12 @@ public sealed class DiscardAFolder(
     public async Task ExecuteAsync(Guid id, ContentVersion held, CancellationToken cancellationToken)
     {
         var who = await reaching.ToWriteAsync(WorkspaceApplication.Files, cancellationToken);
+        await using var change = await files.BeginTreeChangeAsync(cancellationToken);
         var folder = await TheFiles.FolderAsync(files, retention, id, cancellationToken);
 
         MoveOrRenameAFile.Current(folder.Version, held, "The folder");
 
         await files.DeleteAsync(folder, who, clock.GetUtcNow(), cancellationToken);
+        await change.CommitAsync(cancellationToken);
     }
 }

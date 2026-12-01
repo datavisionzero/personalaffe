@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Personalaffe.Application.Ports;
 using Personalaffe.Domain;
 using Personalaffe.Domain.Files;
@@ -87,8 +88,30 @@ public sealed class StoredFiles(PersonalaffeDbContext context) : IStoredFiles
     public async Task<long> StoredBytesAsync(CancellationToken cancellationToken) =>
         await context.Files.IgnoreQueryFilters().SumAsync(file => file.Size, cancellationToken);
 
-    public Task LockQuotaAsync(CancellationToken cancellationToken) =>
-        context.Database.ExecuteSqlRawAsync("LOCK TABLE files IN SHARE ROW EXCLUSIVE MODE", cancellationToken);
+    public async Task<IFileTreeChange> BeginTreeChangeAsync(CancellationToken cancellationToken)
+    {
+        var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await LockTreeAsync(cancellationToken);
+            return new TreeChange(transaction);
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
+    }
+
+    public Task LockTreeAsync(CancellationToken cancellationToken) =>
+        context.Database.ExecuteSqlRawAsync("LOCK TABLE files, folders IN SHARE ROW EXCLUSIVE MODE", cancellationToken);
+
+    private sealed class TreeChange(IDbContextTransaction transaction) : IFileTreeChange
+    {
+        public Task CommitAsync(CancellationToken cancellationToken) => transaction.CommitAsync(cancellationToken);
+
+        public ValueTask DisposeAsync() => transaction.DisposeAsync();
+    }
 
     public async Task<bool> NameIsTakenAsync(
         Guid? folder, string name, Guid? itself, CancellationToken cancellationToken)
@@ -115,7 +138,8 @@ public sealed class StoredFiles(PersonalaffeDbContext context) : IStoredFiles
         Guid folder, CancellationToken cancellationToken)
     {
         var chain = new List<Folder>();
-        var walking = await FindFolderEvenDeletedAsync(folder, cancellationToken);
+        var rows = context.Folders.IgnoreQueryFilters().AsNoTracking();
+        var walking = await rows.FirstOrDefaultAsync(row => row.Id == folder, cancellationToken);
 
         while (walking is not null)
         {
@@ -135,7 +159,7 @@ public sealed class StoredFiles(PersonalaffeDbContext context) : IStoredFiles
                     $"The folder {folder} is deeper than {Folder.MaxDepth} folders, which nothing can make.");
             }
 
-            walking = await FindFolderEvenDeletedAsync(parentId, cancellationToken);
+            walking = await rows.FirstOrDefaultAsync(row => row.Id == parentId, cancellationToken);
         }
 
         // The walk stopped at a parent that is not there: an ancestor expired
@@ -193,13 +217,14 @@ public sealed class StoredFiles(PersonalaffeDbContext context) : IStoredFiles
         var folders = await context.Folders.ToListAsync(cancellationToken);
         var files = await context.Files.ToListAsync(cancellationToken);
 
-        foreach (var beneath in Subtree(folders, folder.Id))
+        var subtree = Subtree(folders, folder.Id);
+        foreach (var beneath in subtree)
         {
             beneath.Delete(by, at);
             beneath.Touch(at);
         }
 
-        var going = Subtree(folders, folder.Id).Select(one => one.Id).ToHashSet();
+        var going = subtree.Select(one => one.Id).ToHashSet();
 
         foreach (var file in files.Where(file => file.FolderId is { } id && going.Contains(id)))
         {
@@ -219,20 +244,27 @@ public sealed class StoredFiles(PersonalaffeDbContext context) : IStoredFiles
     internal static List<Folder> Subtree(IReadOnlyList<Folder> all, Guid root)
     {
         var found = new List<Folder>();
-        var pending = new Queue<Guid>([root]);
-
-        while (pending.TryDequeue(out var id))
+        var children = all.ToLookup(folder => folder.ParentId);
+        var pending = new Queue<Folder>();
+        if (all.FirstOrDefault(folder => folder.Id == root) is { } start)
         {
-            if (all.FirstOrDefault(folder => folder.Id == id) is not { } folder)
+            pending.Enqueue(start);
+        }
+
+        var visited = new HashSet<Guid>();
+        while (pending.TryDequeue(out var folder))
+        {
+            // Older versions could create a cycle through competing moves.
+            if (!visited.Add(folder.Id))
             {
                 continue;
             }
 
             found.Add(folder);
 
-            foreach (var child in all.Where(candidate => candidate.ParentId == id))
+            foreach (var child in children[folder.Id])
             {
-                pending.Enqueue(child.Id);
+                pending.Enqueue(child);
             }
         }
 

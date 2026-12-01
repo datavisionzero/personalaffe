@@ -66,6 +66,11 @@ appends "(2)" has made a decision the owner would have made differently, and the
 same call takes the name to put something back under, so nobody is stuck with
 something they cannot get out of the Trash.
 
+Creates, moves, deletions and restores lock the file and folder tables before
+checking names or walking the tree. Uploads recheck their destination and name
+under that lock once the body has arrived. Restoring a child also checks the
+names of any ancestors it will bring back.
+
 ## The bytes go down before the row
 
 Storing a file is two writes to two stores, and one of them can succeed while

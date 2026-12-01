@@ -219,31 +219,42 @@ public sealed class FilesTests(PostgresFixture postgres)
             [StorageSettings.MaxTotalVariable] = "1",
         });
         var content = new byte[StorageSettings.Mebibyte];
-        await using var context = AnInstance.ContextFor(area.Instance.ConnectionString);
-        await using var transaction = await context.Database.BeginTransactionAsync(Token);
-        await context.Database.ExecuteSqlRawAsync("LOCK TABLE files IN SHARE MODE", Token);
-
-        var first = area.UploadAsync("first.bin", content, null, Token);
-        var second = area.UploadAsync("second.bin", content, null, Token);
-
-        // Both uploads have observed a full MiB free and finished streaming
-        // when they reach the locked table. Release their commits together.
-        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        waiting.CancelAfter(TimeSpan.FromSeconds(15));
-        while (await context.Database.SqlQueryRaw<int>("""
-            SELECT COUNT(*)::int AS "Value" FROM pg_locks
-            WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
-            AND relation = 'files'::regclass AND NOT granted
-            """).SingleAsync(waiting.Token) < 2)
-        {
-            await Task.Delay(20, waiting.Token);
-        }
-
-        await transaction.CommitAsync(Token);
-        var responses = await Task.WhenAll(first, second);
+        var responses = await area.CompeteAsync(
+            () => area.UploadAsync("first.bin", content, null, Token),
+            () => area.UploadAsync("second.bin", content, null, Token), Token);
         Assert.Single(responses, response => response.Status == HttpStatusCode.Created);
         Assert.Single(responses, response => response.Code == "out-of-space");
         Assert.Single(area.OnTheVolume());
+    }
+
+    [Fact]
+    public async Task Opposing_folder_moves_leave_a_reachable_tree()
+    {
+        await using var area = await AFileArea.StartedAsync(postgres, Token);
+        var a = await area.MakeFolderAsync("A", null, Token);
+        var b = await area.MakeFolderAsync("B", null, Token);
+        var responses = await area.CompeteAsync(
+            () => area.ChangeFolderAsync(a.Id, "A", b.Id, a.Version, Token),
+            () => area.ChangeFolderAsync(b.Id, "B", a.Id, b.Version, Token), Token);
+        Assert.Single(responses, response => response.Status == HttpStatusCode.OK);
+        Assert.Single(responses, response => response.Code == "conflict");
+        var root = Assert.Single((await area.ListAsync(null, Token)).Body!["folders"]!.AsArray());
+        var children = await area.ListAsync(root!["id"]!.GetValue<Guid>(), Token);
+        Assert.Single(children.Body!["folders"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task A_new_folder_and_an_upload_cannot_claim_the_same_name()
+    {
+        await using var area = await AFileArea.StartedAsync(postgres, Token);
+        var responses = await area.CompeteAsync(
+            () => area.UploadAsync("notes", Bytes, null, Token),
+            () => area.MakeFolderAsync("Notes", null, Token), Token);
+        Assert.Single(responses, response => response.Status == HttpStatusCode.Created);
+        Assert.Single(responses, response => response.Code == "conflict");
+        var listing = (await area.ListAsync(null, Token)).Body!;
+        Assert.Equal(1, listing["folders"]!.AsArray().Count + listing["files"]!.AsArray().Count);
+        Assert.Equal(listing["files"]!.AsArray().Count, area.OnTheVolume().Count);
     }
 
     [Fact]
