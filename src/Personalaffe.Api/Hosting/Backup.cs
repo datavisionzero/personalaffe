@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Personalaffe.Application.Acts;
 using Personalaffe.Application.Ports;
@@ -146,7 +147,6 @@ public static class Backup
         var services = scope.ServiceProvider;
 
         var root = storage.ResolvedRoot(Directory.GetCurrentDirectory());
-        var files = Path.Combine(root, StorageAddress.Files);
 
         string tool;
         IReadOnlyList<string> schema;
@@ -188,11 +188,11 @@ public static class Backup
             return 1;
         }
 
-        var startedAt = clock.GetUtcNow();
+        var startedAt = ContentVersion.Of(clock.GetUtcNow()).UpdatedAt;
 
         try
         {
-            await BeginAsync(services, clock, cancellationToken);
+            await BeginAsync(services, startedAt, cancellationToken);
         }
         catch (Refusal refusal)
         {
@@ -201,7 +201,7 @@ public static class Backup
         }
 
         using var stillness = new CancellationTokenSource();
-        var heartbeat = KeepStillAsync(provider, clock, stillness.Token);
+        var heartbeat = KeepStillAsync(provider, clock, startedAt, stillness.Token);
 
         try
         {
@@ -218,7 +218,7 @@ public static class Backup
                 written = await services.GetRequiredService<IExclusiveWork>().TryAsync(
                     PurgeTheTrash.Work,
                     async token => await WriteAsync(
-                        services, files, to, tool, schema, startedAt, stderr, standardOutput, token),
+                        services, root, to, tool, schema, startedAt, stderr, standardOutput, token),
                     cancellationToken);
 
                 if (!written)
@@ -240,15 +240,20 @@ public static class Backup
         catch (Exception failed) when (failed is not OperationCanceledException)
         {
             await stderr.WriteLineAsync(
-                $"personalaffe: the backup did not finish: {failed.Message} What was written is "
-                + "incomplete — it has no manifest — and this instance is writable again.");
+                $"personalaffe: the backup did not finish: {failed.Message}");
             return 1;
         }
         finally
         {
             await stillness.CancelAsync();
-            await heartbeat;
-            await EndAsync(provider, clock);
+            try
+            {
+                await heartbeat;
+            }
+            finally
+            {
+                await EndAsync(provider, clock, startedAt);
+            }
         }
 
         await stderr.WriteLineAsync(
@@ -259,7 +264,7 @@ public static class Backup
 
     private static async Task WriteAsync(
         IServiceProvider services,
-        string files,
+        string root,
         string to,
         string tool,
         IReadOnlyList<string> schema,
@@ -277,7 +282,35 @@ public static class Backup
         {
             string database;
 
-            await using (var dump = File.Create(spooled))
+            // A request admitted before the maintenance pause may still be writing.
+            // Hold file metadata steady from pg_dump's snapshot through the last byte.
+            var db = services.GetRequiredService<PersonalaffeDbContext>().Database;
+            await using var snapshot = await db.BeginTransactionAsync(cancellationToken);
+            await db.ExecuteSqlRawAsync("LOCK TABLE files IN SHARE MODE", cancellationToken);
+
+            var storedIds = await services.GetRequiredService<IStoredFiles>().StoredIdsAsync(cancellationToken);
+            var paths = storedIds.Select(StorageAddress.Of).ToList();
+            var files = Path.Combine(root, StorageAddress.Files);
+            if (Directory.Exists(files))
+            {
+                // Earlier backups also preserved operator files under files/.
+                // Only unreferenced paths used by the blob store are disposable.
+                var options = new EnumerationOptions
+                {
+                    RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint,
+                };
+                paths.AddRange(Directory.EnumerateFiles(files, "*", options)
+                    .Select(file => Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/'))
+                    .Where(path => StorageAddress.IdAt(path) is null));
+            }
+
+            var create = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+            if (!OperatingSystem.IsWindows())
+            {
+                create.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            await using (var dump = new FileStream(spooled, create))
             {
                 await services.GetRequiredService<IDatabaseDump>().WriteAsync(dump, cancellationToken);
             }
@@ -288,7 +321,7 @@ public static class Backup
                 ? null
                 : Path.Combine(to, $"personalaffe-{startedAt.UtcDateTime:yyyyMMdd-HHmmss}.tar");
 
-            var destination = where is null ? standardOutput() : File.Create(where);
+            var destination = where is null ? standardOutput() : new FileStream(where, create);
             IReadOnlyList<Part> stored;
 
             await using (destination)
@@ -296,7 +329,7 @@ public static class Backup
             {
                 await archive.WriteEntryAsync(spooled, Dump, cancellationToken);
 
-                stored = await ArchiveAsync(archive, files, cancellationToken);
+                stored = await ArchiveAsync(archive, root, paths, cancellationToken);
 
                 // Last, and that is the whole of how an interrupted backup is
                 // told from a finished one: a tar that stops early has no
@@ -325,25 +358,19 @@ public static class Backup
     }
 
     private static async Task<IReadOnlyList<Part>> ArchiveAsync(
-        TarWriter archive, string files, CancellationToken cancellationToken)
+        TarWriter archive, string root, List<string> paths, CancellationToken cancellationToken)
     {
         var stored = new List<Part>();
 
-        if (!Directory.Exists(files))
+        // Include live and trashed files. A missing referenced file must fail
+        // the backup before its manifest is written.
+        foreach (var inside in paths.Order(StringComparer.Ordinal))
         {
-            // An instance that has never stored a file. Its backup carries the
-            // database and nothing else, which is exactly what it has.
-            return stored;
-        }
-
-        // Sorted, so that two backups of the same instance are comparable and a
-        // manifest reads the same way twice. `incoming/` is not here: nothing
-        // points at what is in it and the tidy-up empties it within the hour.
-        foreach (var file in Directory
-                     .EnumerateFiles(files, "*", SearchOption.AllDirectories)
-                     .Order(StringComparer.Ordinal))
-        {
-            var inside = $"{StorageAddress.Files}/{Path.GetRelativePath(files, file).Replace('\\', '/')}";
+            var file = Path.Combine(root, inside);
+            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException($"Expected a regular file at {inside}.");
+            }
 
             stored.Add(new Part(inside, new FileInfo(file).Length, await ChecksumAsync(file, cancellationToken)));
 
@@ -374,12 +401,12 @@ public static class Backup
     }
 
     private static async Task BeginAsync(
-        IServiceProvider services, TimeProvider clock, CancellationToken cancellationToken)
+        IServiceProvider services, DateTimeOffset startedAt, CancellationToken cancellationToken)
     {
         var maintenance = services.GetRequiredService<IMaintenance>();
         var pause = await maintenance.ReadAsync(cancellationToken);
 
-        pause.Begin(clock.GetUtcNow(), MaintenancePause.Budget);
+        pause.Begin(startedAt, MaintenancePause.Budget);
 
         await maintenance.SaveAsync(cancellationToken);
     }
@@ -389,7 +416,7 @@ public static class Backup
     /// always about to lapse and never does until this stops.
     /// </summary>
     private static async Task KeepStillAsync(
-        IServiceProvider provider, TimeProvider clock, CancellationToken until)
+        IServiceProvider provider, TimeProvider clock, DateTimeOffset startedAt, CancellationToken until)
     {
         var every = MaintenancePause.Budget / 3;
 
@@ -402,7 +429,10 @@ public static class Backup
                 await using var scope = provider.CreateAsyncScope();
                 var maintenance = scope.ServiceProvider.GetRequiredService<IMaintenance>();
                 var pause = await maintenance.ReadAsync(until);
-
+                if (pause.Since != startedAt)
+                {
+                    return;
+                }
                 pause.Extend(clock.GetUtcNow(), MaintenancePause.Budget);
 
                 await maintenance.SaveAsync(until);
@@ -420,13 +450,17 @@ public static class Backup
     /// was interrupted is an outage, and the deadline that would eventually end
     /// it is minutes away.
     /// </summary>
-    private static async Task EndAsync(IServiceProvider provider, TimeProvider clock)
+    private static async Task EndAsync(IServiceProvider provider, TimeProvider clock, DateTimeOffset startedAt)
     {
         try
         {
             await using var scope = provider.CreateAsyncScope();
             var maintenance = scope.ServiceProvider.GetRequiredService<IMaintenance>();
             var pause = await maintenance.ReadAsync(CancellationToken.None);
+            if (pause.Since != startedAt)
+            {
+                return;
+            }
 
             pause.End(clock.GetUtcNow());
 

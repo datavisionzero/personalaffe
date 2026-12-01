@@ -196,7 +196,7 @@ public sealed class Psql(DatabaseSettings settings) : IDatabaseRestore
         return said.Trim();
     }
 
-    public async Task LoadAsync(Stream dump, CancellationToken cancellationToken)
+    public async Task LoadAsync(string dump, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(dump);
 
@@ -214,11 +214,10 @@ public sealed class Psql(DatabaseSettings settings) : IDatabaseRestore
             // dump or what was there before it.
             "--set", "ON_ERROR_STOP=on",
             "--single-transaction",
+            "--file", dump,
             "--quiet",
             "--no-psqlrc",
         ]);
-
-        start.RedirectStandardInput = true;
 
         if (connection.Password is { Length: > 0 } password)
         {
@@ -228,12 +227,24 @@ public sealed class Psql(DatabaseSettings settings) : IDatabaseRestore
         using var process = Process.Start(start)
             ?? throw new InvalidOperationException($"{Tool} could not be started.");
 
-        var complaint = process.StandardError.ReadToEndAsync(cancellationToken);
-
-        await dump.CopyToAsync(process.StandardInput.BaseStream, cancellationToken);
-        process.StandardInput.Close();
-
-        await process.WaitForExitAsync(cancellationToken);
+        // Even in quiet mode SQL can write query results to stdout. Drain both
+        // pipes while psql runs so a large dump cannot block the restore.
+        var complaint = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill();
+            await process.WaitForExitAsync(CancellationToken.None);
+            throw;
+        }
+        finally
+        {
+            await Task.WhenAll(output, complaint);
+        }
 
         if (process.ExitCode != 0)
         {

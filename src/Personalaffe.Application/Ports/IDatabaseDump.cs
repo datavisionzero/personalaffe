@@ -67,5 +67,5 @@ public interface IDatabaseRestore
     /// It did not finish, and the database is now neither what it was nor what
     /// the dump says. What the tool said is in the message.
     /// </exception>
-    Task LoadAsync(Stream dump, CancellationToken cancellationToken);
+    Task LoadAsync(string dump, CancellationToken cancellationToken);
 }

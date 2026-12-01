@@ -75,6 +75,32 @@ public sealed class BackupTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task It_preserves_operator_files_and_omits_abandoned_blobs()
+    {
+        await using var backing = await ABackup.OfAnInstanceAsync(postgres);
+        var abandoned = Path.Combine(backing.Storage.Root, Domain.Files.StorageAddress.Of(Guid.NewGuid()));
+        Directory.CreateDirectory(Path.GetDirectoryName(abandoned)!);
+        await File.WriteAllTextAsync(abandoned, "unreferenced", Token);
+        await File.WriteAllTextAsync(Path.Combine(backing.Storage.Root, "files", "note.txt"), "keep", Token);
+        var (code, archive) = await backing.TakeAsync();
+        Assert.Equal(0, code);
+        Assert.Equal([Backup.Dump, "files/note.txt", Backup.Manifest], Read(archive).Select(part => part.Name));
+    }
+
+    [Fact]
+    public async Task Missing_bytes_abort_the_backup_before_the_manifest()
+    {
+        await using var backing = await ABackup.OfAnInstanceAsync(postgres);
+        await backing.UploadAsync("notes.txt", "a file"u8.ToArray());
+        var files = Path.Combine(backing.Storage.Root, "files");
+        File.Delete(Assert.Single(Directory.EnumerateFiles(files, "*", SearchOption.AllDirectories)));
+
+        var (code, archive) = await backing.TakeAsync();
+        Assert.Equal(1, code);
+        Assert.DoesNotContain(Read(archive), entry => entry.Name == Backup.Manifest);
+    }
+
+    [Fact]
     public async Task An_instance_that_has_never_stored_a_file_is_backed_up_all_the_same()
     {
         await using var backing = await ABackup.OfAnInstanceAsync(postgres);

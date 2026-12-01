@@ -52,7 +52,7 @@ fi
 
 compose=(docker compose -f "$file")
 
-if [ -z "$archive" ] || [ ! -f "$archive" ]; then
+if [ "$#" -gt 2 ] || [ -z "$archive" ] || [ ! -f "$archive" ]; then
   cat >&2 <<USAGE
 Usage: scripts/restore.sh ARCHIVE [--over-a-populated-instance]
 
@@ -79,13 +79,13 @@ printf '2/3  Putting it back.\n'
 restored=0
 "${compose[@]}" run --rm -T personalaffe restore --from - ${anyway:+"$anyway"} < "$archive" || restored=$?
 
-printf '3/3  Starting the instance again.\n'
-"${compose[@]}" up -d --wait personalaffe
-
 if [ "$restored" -ne 0 ]; then
-  printf '\nrestore: nothing was put back. The instance is running and is as it was.\n' >&2
+  printf '\nrestore failed. The instance remains stopped. Review the restore output before restarting.\n' >&2
   exit "$restored"
 fi
+
+printf '3/3  Starting the instance again.\n'
+"${compose[@]}" up -d --wait personalaffe
 
 printf '\nThe instance is serving what that backup says it is. Sign in again — a restore\n'
 printf 'signs every browser out — and check something you would notice the loss of.\n'
