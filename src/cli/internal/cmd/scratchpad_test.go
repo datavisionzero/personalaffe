@@ -22,14 +22,12 @@ const theEntry = `{"id":"0199f0c4-0000-7000-8000-000000000001",
  "text":"Größe: 5 m²\n\nZeile zwei — 日本語 🙂\n\tund ein Tabulator",
  "pinned":false,
  "created_at":"2026-09-14T08:30:00.123456Z",
- "updated_at":"2026-09-14T08:30:00.123456Z",
- "expires_at":"2026-09-21T08:30:00.123456Z"}`
+ "updated_at":"2026-09-15T10:00:00.123456Z"}`
 
 const thePinnedEntry = `{"id":"0199f0c4-0000-7000-8000-000000000002",
  "text":"the wifi password","pinned":true,
  "created_at":"2026-09-01T08:30:00.000000Z",
- "updated_at":"2026-09-01T08:30:00.000000Z",
- "expires_at":null}`
+ "updated_at":"2026-09-01T08:30:00.000000Z"}`
 
 const theScratchpad = `{"items":[` + theEntry + `,` + thePinnedEntry + `],"has_more":false}`
 
@@ -60,8 +58,8 @@ func TestScratchpadAddSendsTheTextFromStdinAndPrintsTheId(t *testing.T) {
 	if strings.TrimSpace(got.stdout) != entryID {
 		t.Fatalf("stdout is not the id alone: %q", got.stdout)
 	}
-	if !strings.Contains(got.stderr, "2026-09-21") {
-		t.Fatalf("nothing was said about when it goes: %q", got.stderr)
+	if !strings.Contains(got.stderr, "until it is deleted or a Cleanup takes it") {
+		t.Fatalf("nothing was said about how long it stays: %q", got.stderr)
 	}
 }
 
@@ -112,7 +110,7 @@ func TestScratchpadShowWritesTheTextAndNothingElse(t *testing.T) {
 	}
 }
 
-func TestScratchpadListIsOneLinePerEntryAndSaysWhenEachGoes(t *testing.T) {
+func TestScratchpadListIsOneLinePerEntryAndSaysWhenEachWasLastChanged(t *testing.T) {
 	instance := serving(t, "9.9.9", answering(theScratchpad))
 	env := environment(t, map[string]string{config.EnvURL: instance.URL, config.EnvToken: secret})
 
@@ -135,8 +133,9 @@ func TestScratchpadListIsOneLinePerEntryAndSaysWhenEachGoes(t *testing.T) {
 	if columns[0] != entryID {
 		t.Fatalf("the first column is not the id: %q", columns[0])
 	}
-	if columns[3] != "2026-09-21T08:30:00Z" {
-		t.Fatalf("the expiry column is wrong: %q", columns[3])
+	// The last change and not the capture: it is what a Cleanup goes by.
+	if columns[3] != "2026-09-15T10:00:00Z" {
+		t.Fatalf("the last-changed column is wrong: %q", columns[3])
 	}
 
 	// One line of it, and never the newlines: a list whose rows wrap is not a
@@ -145,9 +144,8 @@ func TestScratchpadListIsOneLinePerEntryAndSaysWhenEachGoes(t *testing.T) {
 		t.Fatalf("the list shows more than the first line: %q", columns[4])
 	}
 
-	// A pinned entry has no expiry at all, and the column says so rather than
-	// being blank.
-	if !strings.Contains(lines[1], "pinned") || !strings.Contains(lines[1], "never") {
+	// A pinned entry says so in its own column rather than being blank.
+	if strings.Split(lines[1], "\t")[2] != "pinned" {
 		t.Fatalf("a pinned entry does not read as one: %q", lines[1])
 	}
 }
@@ -230,7 +228,7 @@ func TestPinReadsTheEntryAndSendsTheVersionItFound(t *testing.T) {
 
 	// The guard, made by pea rather than by whoever is calling it: an agent
 	// should not have to hold a timestamp.
-	want := client.EntityTag(mustTime(t, "2026-09-14T08:30:00.123456Z"))
+	want := client.EntityTag(mustTime(t, "2026-09-15T10:00:00.123456Z"))
 	if write.Header.Get("If-Match") != want {
 		t.Fatalf("the version sent is %q, want %q", write.Header.Get("If-Match"), want)
 	}

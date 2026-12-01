@@ -16,8 +16,8 @@ namespace Personalaffe.Application.Acts.Files;
 /// full of failed uploads.
 /// </para>
 /// <para>
-/// <strong>It has no caller and no enablement</strong>, exactly as
-/// <see cref="PurgeTheTrash"/> and <c>ExpireTheEntries</c> do not: this is the
+/// <strong>It has no caller and no enablement</strong>, just like
+/// <see cref="PurgeTheTrash"/>. This is the
 /// instance tidying up after itself, and an act that asked who was calling would
 /// be an act that could be called. Switching Files off does not suspend it —
 /// what it removes was never the owner's content in the first place.

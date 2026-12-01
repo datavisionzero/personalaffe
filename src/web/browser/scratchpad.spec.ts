@@ -61,9 +61,9 @@ test.describe("the Scratchpad", () => {
     await expect(entry.getByText("Copied to this device's clipboard.")).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
 
-    // Pinning takes the clock off it, and says so where the expiry was.
+    // Pinning keeps it through every Cleanup, and the row says so.
     await entry.getByRole("button", { name: /^Pin / }).click();
-    await expect(entry.getByText(/pinned, so it never expires/)).toBeVisible();
+    await expect(entry.getByText(/pinned, so Cleanup keeps it/)).toBeVisible();
 
     await entry.getByRole("button", { name: /^Unpin / }).click();
     await expect(entry.getByText(/^\d/)).toBeVisible();

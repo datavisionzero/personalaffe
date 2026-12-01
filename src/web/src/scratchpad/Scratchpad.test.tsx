@@ -6,6 +6,7 @@ import { Scratchpad } from "@/scratchpad/Scratchpad";
 import { anInstance, refused, renderAt } from "@/shared/anInstance";
 
 const address = "/api/scratchpad/entries";
+const cleanup = "/api/scratchpad/cleanup";
 
 const note = {
   id: "0199f0c4-0000-7000-8000-000000000001",
@@ -13,7 +14,6 @@ const note = {
   pinned: false,
   created_at: "2026-09-14T08:30:00.123456Z",
   updated_at: "2026-09-14T08:30:00.123456Z",
-  expires_at: "2026-09-21T08:30:00.123456Z",
 };
 
 const pinned = {
@@ -21,7 +21,6 @@ const pinned = {
   id: "0199f0c4-0000-7000-8000-000000000002",
   text: "an ssh fingerprint worth keeping",
   pinned: true,
-  expires_at: null,
 };
 
 function holding(...items: unknown[]) {
@@ -104,8 +103,8 @@ describe("the Scratchpad", () => {
 
   it("pins an entry by sending its text and its pin together, guarded", async () => {
     const { asked } = anInstance({
-      [`GET ${address}`]: [holding(note), holding({ ...note, pinned: true, expires_at: null })],
-      [`PUT ${address}/${note.id}`]: [{ body: { ...note, pinned: true, expires_at: null } }],
+      [`GET ${address}`]: [holding(note), holding({ ...note, pinned: true })],
+      [`PUT ${address}/${note.id}`]: [{ body: { ...note, pinned: true } }],
     });
 
     renderAt("/scratchpad", <Scratchpad />);
@@ -118,12 +117,12 @@ describe("the Scratchpad", () => {
     expect(write?.headers.get("If-Match")).toBe(`"${note.updated_at}"`);
   });
 
-  it("says a pinned entry never expires", async () => {
+  it("says a pinned entry is kept by Cleanup", async () => {
     anInstance({ [`GET ${address}`]: holding(pinned) });
 
     renderAt("/scratchpad", <Scratchpad />);
 
-    expect(await screen.findByText(/pinned, so it never expires/)).toBeInTheDocument();
+    expect(await screen.findByText(/pinned, so Cleanup keeps it/)).toBeInTheDocument();
   });
 
   it("asks before deleting, names the deletion as permanent, and cancelling changes nothing", async () => {
@@ -158,6 +157,61 @@ describe("the Scratchpad", () => {
 
     expect(write).toBeDefined();
     expect(write?.headers.get("If-Match")).toBe(`"${note.updated_at}"`);
+  });
+
+  it("says how many a Cleanup would delete, and deletes nothing until that is confirmed", async () => {
+    const { asked } = anInstance({
+      [`GET ${address}`]: holding(note),
+      [`GET ${cleanup}`]: { body: { changed_before: "2026-10-15T08:30:00.123456Z", count: 3 } },
+    });
+
+    renderAt("/scratchpad", <Scratchpad />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Cleanup" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Delete 3 entries for good?")).toBeInTheDocument();
+    expect(within(dialog).getByText(/unpinned entries last changed at least 30 days ago/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/edited or pinned since this preview are kept/)).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Keep them" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(asked.some((request) => request.method === "POST")).toBe(false);
+  });
+
+  it("confirms a Cleanup with the moment it was counted at, and says what it did", async () => {
+    const changed_before = "2026-10-15T08:30:00.123456Z";
+    const { asked } = anInstance({
+      [`GET ${address}`]: [holding(note), holding()],
+      [`GET ${cleanup}`]: { body: { changed_before, count: 1 } },
+      [`POST ${cleanup}`]: { body: { removed: 1 } },
+    });
+
+    renderAt("/scratchpad", <Scratchpad />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Cleanup" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete 1 entry" }),
+    );
+
+    expect(asked.find((request) => request.method === "POST")?.body).toEqual({ changed_before });
+    expect(await screen.findByText("Cleanup deleted 1 entry.")).toBeInTheDocument();
+  });
+
+  it("says there is nothing to clean up rather than offering to delete nothing", async () => {
+    anInstance({
+      [`GET ${address}`]: holding(pinned),
+      [`GET ${cleanup}`]: { body: { changed_before: "2026-10-15T08:30:00.123456Z", count: 0 } },
+    });
+
+    renderAt("/scratchpad", <Scratchpad />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Cleanup" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Nothing to clean up")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: /^Delete/ })).not.toBeInTheDocument();
   });
 
   it("puts the exact text on the clipboard", async () => {

@@ -1,5 +1,5 @@
 import { useDestination } from "@/shell/navigation";
-import { CopyIcon, PinIcon, PinOffIcon, Trash2Icon } from "lucide-react";
+import { BrushCleaningIcon, CopyIcon, PinIcon, PinOffIcon, Trash2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import { api, guardedBy, versionOf, type Schemas } from "@/api/client";
@@ -19,6 +19,8 @@ import { Busy, Denied, Disabled, Empty, Failed } from "@/shell/States";
 
 type Entry = Schemas["ScratchpadEntryResponse"];
 
+type Cleanup = Schemas["ScratchpadCleanupResponse"];
+
 /** How much of an entry a row shows before it offers the rest. */
 const clamped = 400;
 
@@ -35,6 +37,11 @@ const clamped = 400;
  * <b>Deleting asks first</b>, which nothing else in this workspace does. Every
  * other deletion sets content aside and can be taken back; this one destroys the
  * row, so the dialog says that in those words rather than asking "are you sure".
+ *
+ * <b>Nothing goes on its own.</b> Cleanup is how old entries leave: it asks the
+ * instance how many unpinned entries nobody has changed for 30 days, says that
+ * number in the confirmation, and sends back the moment it was shown so that
+ * nothing more than that goes.
  */
 export function Scratchpad() {
   useDestination("/scratchpad", "Scratchpad");
@@ -45,6 +52,8 @@ export function Scratchpad() {
   const [selected, setSelected] = useState<string>();
   const [opened, setOpened] = useState<string[]>([]);
   const [removing, setRemoving] = useState<Entry>();
+  const [cleaning, setCleaning] = useState<Cleanup>();
+  const [cleaned, setCleaned] = useState<number>();
 
   const texts = useRef(new Map<string, HTMLParagraphElement | null>());
 
@@ -74,7 +83,7 @@ export function Scratchpad() {
   );
 
   async function capture() {
-    if (text.trim() === "") {
+    if (text.trim() === "" || working !== undefined) {
       return;
     }
 
@@ -140,6 +149,48 @@ export function Scratchpad() {
     }
   }
 
+  /** Asks how many a Cleanup would take, and opens the confirmation with that number. */
+  async function previewCleanup() {
+    setWorking("cleanup");
+    setRefused(undefined);
+    setCleaned(undefined);
+
+    try {
+      const answer = await api.GET("/api/scratchpad/cleanup");
+
+      if (answer.error) {
+        setRefused(refusal(answer.error, answer.response.status).message);
+        return;
+      }
+
+      setCleaning(answer.data);
+    } finally {
+      setWorking(undefined);
+    }
+  }
+
+  async function cleanUp(cleanup: Cleanup) {
+    setWorking("cleanup");
+    setRefused(undefined);
+
+    try {
+      const answer = await api.POST("/api/scratchpad/cleanup", {
+        body: { changed_before: cleanup.changed_before },
+      });
+
+      if (answer.error) {
+        setRefused(refusal(answer.error, answer.response.status).message);
+        return;
+      }
+
+      setCleaned(answer.data.removed);
+    } finally {
+      setCleaning(undefined);
+      refresh();
+      setWorking(undefined);
+    }
+  }
+
   /**
    * Puts an entry on the clipboard, or — where the browser will not let a page
    * do that — selects its text and says why.
@@ -166,11 +217,24 @@ export function Scratchpad() {
   return (
     <main className="page-frame [&>form]:max-w-3xl [&>ul]:max-w-3xl [&>header>p]:max-w-prose">
       <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight">Scratchpad</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold tracking-tight">Scratchpad</h1>
+          {asked.at === "known" && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={working !== undefined}
+              onClick={() => void previewCleanup()}
+            >
+              <BrushCleaningIcon aria-hidden />
+              Cleanup
+            </Button>
+          )}
+        </div>
         <p className="text-muted-foreground text-sm text-balance">
-          Plain text, put down here and read on another device. An entry that is not pinned is
-          destroyed by this instance a while after it was last changed; pinning is how one is kept.
-          Deleting is immediate and cannot be taken back.
+          Capture plain text here and copy it on another device. Entries stay until you delete
+          them. Cleanup lets you review how many unpinned entries have gone 30 days without a change.
         </p>
       </header>
 
@@ -203,7 +267,7 @@ export function Scratchpad() {
         </label>
 
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={text.trim() === "" || working === "capture"}>
+          <Button type="submit" disabled={text.trim() === "" || working !== undefined}>
             {working === "capture" ? "Putting it down…" : "Put it down"}
           </Button>
           <span className="text-muted-foreground text-xs">
@@ -213,6 +277,12 @@ export function Scratchpad() {
       </form>
 
       <Refused>{refused}</Refused>
+
+      {cleaned !== undefined && (
+        <p role="status" className="text-muted-foreground text-sm">
+          Cleanup deleted {entries(cleaned)}.
+        </p>
+      )}
 
       {unanswered && asked.at === "known" && (
         <p role="status" className="text-muted-foreground text-xs text-balance">
@@ -227,7 +297,8 @@ export function Scratchpad() {
       {asked.at === "known" && showing.length === 0 && (
         <Empty title="Nothing is in your Scratchpad.">
           Put something in the box above and it is here, on every device you are signed in on. It
-          stays until you delete it or it expires, and pinning it stops the clock.
+          stays until you delete it or a Cleanup takes it, and pinning it keeps it through every
+          Cleanup.
         </Empty>
       )}
 
@@ -272,10 +343,9 @@ export function Scratchpad() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-muted-foreground text-xs">
                     {new Date(entry.created_at).toLocaleString()}
-                    {" · "}
-                    {entry.expires_at === null
-                      ? "pinned, so it never expires"
-                      : `expires ${new Date(entry.expires_at).toLocaleString()}`}
+                    {entry.updated_at !== entry.created_at &&
+                      ` · changed ${new Date(entry.updated_at).toLocaleString()}`}
+                    {entry.pinned && " · pinned, so Cleanup keeps it"}
                   </span>
 
                   <div className="flex items-center gap-1">
@@ -294,7 +364,7 @@ export function Scratchpad() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={working === entry.id}
+                      disabled={working !== undefined}
                       aria-label={`${entry.pinned ? "Unpin" : "Pin"} ${excerpt(entry)}`}
                       onClick={() => void pin(entry, !entry.pinned)}
                     >
@@ -306,7 +376,7 @@ export function Scratchpad() {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      disabled={working === entry.id}
+                      disabled={working !== undefined}
                       aria-label={`Delete ${excerpt(entry)}`}
                       onClick={() => setRemoving(entry)}
                     >
@@ -375,6 +445,55 @@ export function Scratchpad() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Cleanup says the number before anything goes. The moment it was
+          counted at travels back with the confirmation, so the instance takes
+          what this dialog said and nothing that became old while it was open. */}
+      <Dialog open={cleaning !== undefined} onOpenChange={(open) => !open && setCleaning(undefined)}>
+        <DialogContent>
+          {cleaning !== undefined && cleaning.count === 0 && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Nothing to clean up</DialogTitle>
+                <DialogDescription>
+                  Every entry is pinned or has been changed within the last 30 days, so Cleanup
+                  would delete nothing.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setCleaning(undefined)}>
+                  Close
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+
+          {cleaning !== undefined && cleaning.count > 0 && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Delete {entries(cleaning.count)} for good?</DialogTitle>
+                <DialogDescription>
+                  Cleanup permanently deletes unpinned entries last changed at least 30 days ago.
+                  Entries edited or pinned since this preview are kept. Deletions skip the Trash.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setCleaning(undefined)}>
+                  Keep them
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={working === "cleanup"}
+                  onClick={() => void cleanUp(cleaning)}
+                >
+                  Delete {entries(cleaning.count)}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </main>
   );
 
@@ -406,6 +525,11 @@ function said(error: unknown, status: number): string {
   return code === "stale"
     ? "That entry changed while this list was open. It is being read again."
     : message;
+}
+
+/** "1 entry", "3 entries". */
+function entries(count: number): string {
+  return count === 1 ? "1 entry" : `${count} entries`;
 }
 
 /** How a row's acts name themselves to a screen reader. */

@@ -97,10 +97,10 @@ public sealed record DashboardPageResponse(
 
 /// <summary>One recent Scratchpad entry, cut to what a tile draws.</summary>
 public sealed record DashboardEntryResponse(
-    Guid Id, string Preview, bool Pinned, DateTimeOffset UpdatedAt, DateTimeOffset? ExpiresAt)
+    Guid Id, string Preview, bool Pinned, DateTimeOffset UpdatedAt)
 {
     public static DashboardEntryResponse Of(TheLatestEntry entry) =>
-        new(entry.Id, entry.Preview, entry.Pinned, entry.UpdatedAt, entry.ExpiresAt);
+        new(entry.Id, entry.Preview, entry.Pinned, entry.UpdatedAt);
 }
 
 /// <summary>One recently stored file.</summary>

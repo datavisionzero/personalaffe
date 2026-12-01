@@ -87,13 +87,9 @@ public sealed class TheWorkspaceHoldsTogetherTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task What_the_sweep_destroyed_is_not_found_and_is_not_on_the_home_page()
+    public async Task What_a_cleanup_destroyed_is_not_found_and_is_not_on_the_home_page()
     {
         var now = DateTimeOffset.UtcNow;
-        var period = RetentionSettings.Default.Scratchpad;
-
-        // Seeded before the instance starts, because it sweeps as soon as it is
-        // up: an entry written afterwards would be racing the thing under test.
         var connectionString = await postgres.CreateDatabaseAsync();
 
         await using (var context = AnInstance.ContextFor(connectionString))
@@ -101,7 +97,7 @@ public sealed class TheWorkspaceHoldsTogetherTests(PostgresFixture postgres)
             await AnInstance.MigratorFor(context).ApplyAsync(Token);
 
             context.ScratchpadEntries.AddRange(
-                ScratchpadEntry.Capture($"an expired {Word}", false, now - period - TimeSpan.FromMinutes(1)),
+                ScratchpadEntry.Capture($"an old {Word}", false, now.AddDays(-31)),
                 ScratchpadEntry.Capture($"a {Word} that is still here", false, now));
 
             await context.SaveChangesAsync(Token);
@@ -113,17 +109,27 @@ public sealed class TheWorkspaceHoldsTogetherTests(PostgresFixture postgres)
 
         using var owner = await AnOwner.SignedInAsync(instance, Token);
 
-        // Expiry destroys the row, so there is nothing left for either of them
-        // to filter: the search reads the same table the sweep emptied, and so
-        // does the tile.
-        await Eventually(async () =>
-        {
-            var found = JsonNode.Parse(await owner.GetStringAsync($"/api/search?q={Word}", Token))!
-                ["items"]!.AsArray();
+        // Nothing expires on its own: both are there until the owner asks.
+        Assert.Equal(
+            2,
+            JsonNode.Parse(await owner.GetStringAsync($"/api/search?q={Word}", Token))!["items"]!.AsArray().Count);
 
-            return found.Count == 1
-                && found[0]!["title"]!.GetValue<string>().Contains("still here", StringComparison.Ordinal);
-        });
+        var preview = JsonNode.Parse(await owner.GetStringAsync("/api/scratchpad/cleanup", Token))!;
+        using var confirmed = await owner.PostAsJsonAsync(
+            "/api/scratchpad/cleanup",
+            new { changed_before = preview["changed_before"]!.GetValue<string>() },
+            Token);
+
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+
+        // A Cleanup destroys the row, so there is nothing left for either of
+        // them to filter: the search reads the same table it emptied, and so
+        // does the tile.
+        var found = JsonNode.Parse(await owner.GetStringAsync($"/api/search?q={Word}", Token))!
+            ["items"]!.AsArray();
+
+        Assert.Single(found);
+        Assert.Contains("still here", found[0]!["title"]!.GetValue<string>(), StringComparison.Ordinal);
 
         var home = JsonNode.Parse(await owner.GetStringAsync("/api/dashboard", Token))!;
 

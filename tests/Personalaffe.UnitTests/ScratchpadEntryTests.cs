@@ -12,8 +12,6 @@ public sealed class ScratchpadEntryTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 14, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly TimeSpan Week = TimeSpan.FromDays(7);
-
     [Fact]
     public void Text_survives_capture_byte_for_byte()
     {
@@ -81,43 +79,30 @@ public sealed class ScratchpadEntryTests
     }
 
     [Fact]
-    public void An_entry_that_is_not_pinned_expires_a_period_after_it_was_last_changed()
+    public void Editing_an_entry_makes_it_changed_now_whenever_it_was_captured()
     {
         var entry = ScratchpadEntry.Capture("a note", pinned: false, Now);
 
-        Assert.Equal(Now + Week, entry.ExpiresAt(Week));
-
-        // Edited this morning, so it does not go tonight because it was pasted
-        // a week ago: the period counts from the change and not from the
-        // capture.
-        var later = Now.AddDays(5);
+        // A Cleanup reaches what nobody has changed for a while, so the moment
+        // that counts is the edit and not the capture.
+        var later = Now.AddDays(45);
         Assert.True(entry.Rewrite("a different note", later));
 
-        Assert.Equal(later + Week, entry.ExpiresAt(Week));
+        Assert.Equal(later, entry.UpdatedAt);
         Assert.Equal(Now, entry.CreatedAt);
     }
 
     [Fact]
-    public void A_pinned_entry_has_no_expiry_at_all()
+    public void Unpinning_makes_an_entry_changed_from_that_moment()
     {
         var entry = ScratchpadEntry.Capture("a note", pinned: true, Now);
 
-        Assert.Null(entry.ExpiresAt(Week));
-        Assert.Null(entry.ExpiresAt(TimeSpan.FromDays(1)));
-    }
-
-    [Fact]
-    public void Unpinning_gives_a_full_period_from_that_moment()
-    {
-        var entry = ScratchpadEntry.Capture("a note", pinned: true, Now);
-
-        // Pinned for a year, and then let go. The answer this epic settled is
-        // that it gets a whole period from the unpinning rather than being
-        // destroyed by the next sweep.
+        // Pinned for a year, and then let go: the next Cleanup does not take it
+        // because it was captured long ago.
         var muchLater = Now.AddDays(365);
 
         Assert.True(entry.Unpin(muchLater));
-        Assert.Equal(muchLater + Week, entry.ExpiresAt(Week));
+        Assert.Equal(muchLater, entry.UpdatedAt);
     }
 
     [Fact]

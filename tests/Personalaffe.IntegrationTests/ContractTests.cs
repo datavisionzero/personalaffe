@@ -80,6 +80,7 @@ public sealed class ContractTests(PostgresFixture postgres)
                 "/api/knowledge/pages/{id}/revisions",
                 "/api/knowledge/pages/{id}/revisions/{revision}",
                 "/api/me",
+                "/api/scratchpad/cleanup",
                 "/api/scratchpad/entries",
                 "/api/scratchpad/entries/{id}",
                 "/api/search",

@@ -42,22 +42,20 @@ public interface IScratchpadEntries
     Task RemoveAsync(ScratchpadEntry entry, CancellationToken cancellationToken);
 
     /// <summary>
+    /// How many unpinned entries were last changed at or before
+    /// <paramref name="changedBefore"/> — what a Cleanup up to that moment would
+    /// destroy.
+    /// </summary>
+    Task<int> CountUnchangedSinceAsync(DateTimeOffset changedBefore, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Destroys every unpinned entry last changed at or before
-    /// <paramref name="expiredBefore"/>, and says how many.
+    /// <paramref name="changedBefore"/>, and says how many. There is no way back
+    /// from this.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <strong>It takes a deadline and nothing else</strong> — no caller, no
-    /// enablement — exactly as <see cref="ITrash.PurgeAsync"/> does and for the
-    /// same reason. The sweep is the instance acting on a period the operator
-    /// configured, switching the Scratchpad off must not suspend it, and a
-    /// parameter for either is a parameter somebody will eventually pass.
-    /// </para>
-    /// <para>
-    /// The arithmetic that produces the deadline is done once, by the service
-    /// that calls this, so that nothing downstream can come to its own
-    /// conclusion about when something expires.
-    /// </para>
+    /// Nothing calls this on its own: the instance never destroys an entry
+    /// unless somebody asked it to (<c>CleanUpTheScratchpad</c>).
     /// </remarks>
-    Task<int> ExpireAsync(DateTimeOffset expiredBefore, CancellationToken cancellationToken);
+    Task<int> RemoveUnchangedSinceAsync(DateTimeOffset changedBefore, CancellationToken cancellationToken);
 }

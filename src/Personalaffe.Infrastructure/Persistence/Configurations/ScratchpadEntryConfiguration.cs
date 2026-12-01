@@ -23,8 +23,8 @@ namespace Personalaffe.Infrastructure.Persistence.Configurations;
 /// </para>
 /// <para>
 /// Two indexes, one per question the module actually asks: the list reads by
-/// <c>created_at</c> descending, and the sweep asks for the unpinned rows whose
-/// <c>updated_at</c> is past a deadline.
+/// <c>created_at</c> descending, and Cleanup selects unpinned rows by
+/// <c>updated_at</c>.
 /// </para>
 /// </remarks>
 public sealed class ScratchpadEntryConfiguration : IEntityTypeConfiguration<ScratchpadEntry>

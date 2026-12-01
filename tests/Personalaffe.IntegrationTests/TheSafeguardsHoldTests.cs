@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Reflection;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
@@ -211,23 +212,23 @@ public sealed class TheSafeguardsHoldTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public void Nothing_in_the_scratchpad_sweep_can_be_told_which_applications_to_skip()
+    public void Nothing_runs_on_its_own_that_destroys_a_scratchpad_entry()
     {
-        // The same claim as the Trash's purge above, asserted the same way. The
-        // Scratchpad's sweep runs whether the owner has the application
-        // switched on or off, and works from a deadline somebody else worked
-        // out — so neither the switch nor a retention has a parameter here to
-        // arrive through.
-        foreach (var sweep in new[]
-        {
-            typeof(IScratchpadEntries).GetMethod(nameof(IScratchpadEntries.ExpireAsync))!,
-            typeof(ExpireTheEntries).GetMethod(nameof(ExpireTheEntries.ExecuteAsync))!,
-        })
-        {
-            Assert.Equal(
-                [typeof(DateTimeOffset), typeof(CancellationToken)],
-                sweep.GetParameters().Select(parameter => parameter.ParameterType));
-        }
+        // The Scratchpad does not expire: an entry goes when somebody deletes it
+        // or the owner confirms a Cleanup. The day somebody wires the Cleanup
+        // into the hourly loop by habit, an owner's notes start disappearing
+        // again without anybody asking — so the absence is asserted.
+        var constructor = typeof(Personalaffe.Api.Hosting.RetentionService).GetConstructors().Single();
+
+        Assert.DoesNotContain(
+            constructor.GetParameters(),
+            parameter => parameter.ParameterType == typeof(IScratchpadEntries));
+
+        Assert.DoesNotContain(
+            typeof(Personalaffe.Api.Hosting.RetentionService)
+                .GetMethods(BindingFlags.NonPublic | BindingFlags.Instance)
+                .Select(method => method.Name),
+            name => name.Contains("Scratchpad", StringComparison.Ordinal));
     }
 
     [Fact]

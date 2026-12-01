@@ -234,7 +234,7 @@ export PERSONALAFFE_URL=http://localhost:5000 PERSONALAFFE_TOKEN=pea_…
 id=$(echo "the wifi password is hunter2" | ./pea scratchpad add --text-file -)
 ./pea scratchpad list
 ./pea scratchpad show "$id" > note.txt
-./pea scratchpad pin "$id"      # a pinned entry never expires
+./pea scratchpad pin "$id"      # a pinned entry is kept by every Cleanup
 ./pea scratchpad rm "$id"       # permanent: it is never in the Trash
 ```
 
@@ -322,7 +322,6 @@ build wrote refuses to serve rather than guessing.
 | `ConnectionStrings__Postgres` | The PostgreSQL this instance keeps its data in. Required; the instance refuses to start without it. |
 | `PERSONALAFFE_LOG_LEVEL` | `Verbose`, `Debug`, `Information` (the default), `Warning`, `Error` or `Fatal`. |
 | `PERSONALAFFE_TRASH_RETENTION` | Whole days, 1 to 3650; 30 by default. How long deleted lasting content stays recoverable. |
-| `PERSONALAFFE_SCRATCHPAD_RETENTION` | Whole days, 1 to 3650; 7 by default. How long an unpinned Scratchpad entry lasts after it was last changed. |
 
 A value the instance will not accept stops the start with one line naming the
 variable. The connection string is never written to the log: what is printed is

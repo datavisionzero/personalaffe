@@ -28,6 +28,7 @@ public sealed class McpTransportTests(PostgresFixture postgres)
         Assert.Equal("personalaffe", mcp.ServerInfo?.Name);
         var tools = await mcp.ListToolsAsync(cancellationToken: ct);
         Assert.Contains(tools, tool => tool.Name == "capture_entry");
+        Assert.DoesNotContain(tools, tool => tool.Name is "read_scratchpad_cleanup" or "clean_up_scratchpad");
 
         var capture = await mcp.CallToolAsync("capture_entry",
             new Dictionary<string, object?> { ["body"] = new { text = "written over MCP", pinned = false } },
