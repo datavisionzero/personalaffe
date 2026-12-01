@@ -163,7 +163,7 @@ func (l *libsecret) Where() string { return "the system keyring" }
 func (l *libsecret) Load(instance string) (string, error) {
 	out, err := exec.Command(l.tool, "lookup", "service", Service, "account", instance).Output()
 	if err != nil {
-		return "", ErrNotFound
+		return "", secretToolError(err)
 	}
 
 	token := strings.TrimSpace(string(out))
@@ -187,11 +187,28 @@ func (l *libsecret) Save(instance, token string) error {
 }
 
 func (l *libsecret) Delete(instance string) error {
-	// Clearing nothing exits non-zero, and the end state is the one that was
-	// asked for either way.
-	_ = exec.Command(l.tool, "clear", "service", Service, "account", instance).Run()
+	_, err := exec.Command(l.tool, "clear", "service", Service, "account", instance).Output()
+	err = secretToolError(err)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
 
-	return nil
+// secret-tool lookup and clear exit 1 without a diagnostic when no entry
+// matches. A service failure uses stderr, even when it has the same exit code.
+func secretToolError(err error) error {
+	var failure *exec.ExitError
+	if !errors.As(err, &failure) {
+		return err
+	}
+	if message := strings.TrimSpace(string(failure.Stderr)); message != "" {
+		return fmt.Errorf("%w: %s", err, message)
+	}
+	if failure.ExitCode() == 1 {
+		return ErrNotFound
+	}
+	return err
 }
 
 // classified turns "the tool exited non-zero" into the one answer a caller

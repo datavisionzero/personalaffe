@@ -11,7 +11,7 @@ import (
 // that is not ASCII and text with newlines in it. Both are ordinary in a
 // personal workspace — a note in German, a page of Markdown — so both are
 // checked here before any command reads one.
-const written = "Größe: 5 m²\n\nZeile zwei — mit Gedankenstrich\n\tund einem Tabulator\n日本語\n"
+const written = "Größe: 5 m²\n\nZeile zwei — mit Gedankenstrich\n\tund einem Tabulator\n日本語\r\n\r\n"
 
 func TestTextFromStdinSurvivesUnicodeAndNewlines(t *testing.T) {
 	text, err := readText(strings.NewReader(written), "-")
@@ -22,9 +22,7 @@ func TestTextFromStdinSurvivesUnicodeAndNewlines(t *testing.T) {
 		t.Fatal("want text, got nothing")
 	}
 
-	// Everything but the trailing newline, which is how a shell ends a line and
-	// not something the person typed.
-	if *text != strings.TrimRight(written, "\n") {
+	if *text != written {
 		t.Fatalf("what came back is not what went in: %q", *text)
 	}
 }
@@ -66,8 +64,6 @@ func TestContentKeepsEveryByteIncludingTheLastNewline(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Not readText: a Markdown body loses nothing by dropping a trailing blank
-	// line, and a file somebody stored loses its last byte.
 	if string(content) != written {
 		t.Fatalf("bytes were changed on the way in: %q", string(content))
 	}

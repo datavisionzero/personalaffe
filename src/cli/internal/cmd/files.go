@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -308,6 +309,10 @@ func (g *globals) filesGet(ctx context.Context, what, out string) error {
 		return render.JSON(g.out(), file)
 	}
 
+	if out == "" && (!filepath.IsLocal(file.Name) || file.Name == "." || strings.ContainsAny(file.Name, `/\`)) {
+		return &config.UsageError{Message: "the stored name cannot be used as a local filename; choose --out FILE."}
+	}
+
 	resp, err := c.DownloadFileWithResponse(ctx, file.Id)
 	if err != nil {
 		return client.Transport(err)
@@ -448,7 +453,7 @@ func (g *globals) filesMove(ctx context.Context, what, dest, ifMatch string) err
 
 	resp, err := c.ChangeFileWithResponse(
 		ctx,
-		*thing.file,
+		thing.file.Id,
 		&api.ChangeFileParams{IfMatch: ifMatch},
 		api.ChangeFileJSONRequestBody{Name: &name, Folder: folder})
 	if err != nil {
@@ -506,7 +511,7 @@ func (g *globals) filesRemove(ctx context.Context, what, ifMatch string) error {
 		return nil
 	}
 
-	resp, err := c.DiscardFileWithResponse(ctx, *thing.file, &api.DiscardFileParams{IfMatch: ifMatch})
+	resp, err := c.DiscardFileWithResponse(ctx, thing.file.Id, &api.DiscardFileParams{IfMatch: ifMatch})
 	if err != nil {
 		return client.Transport(err)
 	}
@@ -516,7 +521,7 @@ func (g *globals) filesRemove(ctx context.Context, what, ifMatch string) error {
 
 	fmt.Fprintf(g.msg(),
 		"pea: %s is in the Trash. `pea trash restore files %s` brings it back.\n",
-		thing.name, *thing.file)
+		thing.name, thing.file.Id)
 
 	return nil
 }
@@ -526,7 +531,7 @@ func (g *globals) filesRemove(ctx context.Context, what, ifMatch string) error {
 // from a rename of a file without asking twice.
 type found struct {
 	folder    *openapi_types.UUID
-	file      *openapi_types.UUID
+	file      *api.FileResponse
 	name      string
 	updatedAt time.Time
 }
@@ -603,8 +608,7 @@ func lookIn(
 
 	for _, one := range listing.Files {
 		if strings.EqualFold(one.Name, name) {
-			id := one.Id
-			return &found{file: &id, name: one.Name, updatedAt: one.UpdatedAt}, nil
+			return &found{file: &one, name: one.Name, updatedAt: one.UpdatedAt}, nil
 		}
 	}
 
@@ -659,20 +663,19 @@ func byID(ctx context.Context, c *client.Client, id openapi_types.UUID) (*found,
 		return nil, client.Transport(err)
 	}
 
-	if file.JSON200 != nil {
-		return &found{file: &id, name: file.JSON200.Name, updatedAt: file.JSON200.UpdatedAt}, nil
+	if err := client.Check(file.HTTPResponse, file.Body); err == nil {
+		if file.JSON200 == nil {
+			return nil, answeredNothing(file.HTTPResponse.Status)
+		}
+		return &found{file: file.JSON200, name: file.JSON200.Name, updatedAt: file.JSON200.UpdatedAt}, nil
+	} else if failure, ok := err.(*client.Failure); !ok || failure.Code != exit.NotFound {
+		return nil, err
 	}
 
 	// Not a file. It may still be a folder, and the way to find out is to read
 	// it: a folder's own listing answers its chain, whose last step is itself.
 	listing, err := readFolder(ctx, c, &id)
 	if err != nil {
-		// The file's refusal is the better one to report: it is the one that
-		// says `deleted` where the thing is in the Trash, and the listing can
-		// only ever say `not-found`.
-		if problem := client.Check(file.HTTPResponse, file.Body); problem != nil {
-			return nil, problem
-		}
 		return nil, err
 	}
 
@@ -720,18 +723,7 @@ func resolveFile(ctx context.Context, c *client.Client, what string) (*api.FileR
 		}
 	}
 
-	resp, err := c.ReadFileWithResponse(ctx, *one.file)
-	if err != nil {
-		return nil, client.Transport(err)
-	}
-	if err := client.Check(resp.HTTPResponse, resp.Body); err != nil {
-		return nil, err
-	}
-	if resp.JSON200 == nil {
-		return nil, answeredNothing(resp.HTTPResponse.Status)
-	}
-
-	return resp.JSON200, nil
+	return one.file, nil
 }
 
 // destination reads a `mv` target: where the thing goes, and what it is called

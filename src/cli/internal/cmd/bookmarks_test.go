@@ -258,3 +258,13 @@ func TestBookmarkDuplicateCleanupUsesReviewedVersionsAndNeverRetries(t *testing.
 		t.Fatal("unconfirmed cleanup contacted server")
 	}
 }
+
+func TestDuplicateLookupSeparatesInstanceURLAndBookmarkURL(t *testing.T) {
+	instance := serving(t, "9.9.9", answering(`{"groups":[],"next_offset":null}`))
+	env := environment(t, map[string]string{config.EnvToken: secret})
+	const link = "https://example.com/guide"
+	got := run(t, env, "--url", instance.URL, "bookmarks", "duplicates", "--url", link)
+	if got.code != exit.OK || len(instance.Requests) != 1 || instance.Requests[0].URL.Query().Get("url") != link {
+		t.Fatalf("unexpected duplicate lookup: %+v", got)
+	}
+}

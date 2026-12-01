@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/datavisionzero/personalaffe/src/cli/internal/config"
 )
@@ -21,25 +20,19 @@ func readText(stdin io.Reader, path string) (*string, error) {
 		return nil, nil
 	}
 
-	data, err := read(stdin, path)
+	data, err := readContent(stdin, path)
 	if err != nil {
 		return nil, err
 	}
 
-	// A trailing newline is how a shell ends a line and not something the person
-	// typed; the newlines inside are theirs and stay.
-	text := strings.TrimRight(string(data), "\n")
+	// Each application owns its text rules. Scratchpad drops one final newline
+	// at the server; a Knowledge page keeps the whole Markdown document.
+	text := string(data)
 	return &text, nil
 }
 
-// readContent reads bytes, exactly as they are. It is not readText: a Markdown
-// body loses nothing by dropping a trailing blank line, and a file somebody
-// stored loses its last byte.
+// readContent reads the supplied file or stdin exactly as it is.
 func readContent(stdin io.Reader, path string) ([]byte, error) {
-	return read(stdin, path)
-}
-
-func read(stdin io.Reader, path string) ([]byte, error) {
 	var data []byte
 	var err error
 

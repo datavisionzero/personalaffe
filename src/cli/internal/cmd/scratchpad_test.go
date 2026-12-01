@@ -46,13 +46,14 @@ func TestScratchpadAddSendsTheTextFromStdinAndPrintsTheId(t *testing.T) {
 	})
 	env := environment(t, map[string]string{config.EnvURL: instance.URL, config.EnvToken: secret})
 
-	// The trailing newline a shell adds, and nothing else changed.
-	got := runWith(t, strings.NewReader(note+"\n"), env, "scratchpad", "add", "--text-file", "-")
+	// The instance drops one trailing newline, so both must reach it for
+	// the owner's final blank line to survive.
+	got := runWith(t, strings.NewReader(note+"\n\n"), env, "scratchpad", "add", "--text-file", "-")
 
 	if got.code != exit.OK {
 		t.Fatalf("want exit 0, got %d: %s", got.code, got.stderr)
 	}
-	if sent["text"] != note {
+	if sent["text"] != note+"\n\n" {
 		t.Fatalf("what went in is not what was typed: %q", sent["text"])
 	}
 	if strings.TrimSpace(got.stdout) != entryID {
@@ -85,7 +86,7 @@ func TestScratchpadAddTakesTheSameTextFromAFile(t *testing.T) {
 	if got.code != exit.OK {
 		t.Fatalf("want exit 0, got %d: %s", got.code, got.stderr)
 	}
-	if sent["text"] != note {
+	if sent["text"] != note+"\n" {
 		t.Fatalf("a file and stdin disagree: %q", sent["text"])
 	}
 	if sent["pinned"] != true {
@@ -264,7 +265,7 @@ func TestEditCarriesThePinForwardWhenNobodySaidOtherwise(t *testing.T) {
 	if sent["pinned"] != true {
 		t.Fatalf("the pin was not carried forward: %v", sent)
 	}
-	if sent["text"] != "something else" {
+	if sent["text"] != "something else\n" {
 		t.Fatalf("the new text did not arrive: %v", sent)
 	}
 }

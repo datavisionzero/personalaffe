@@ -355,6 +355,15 @@ func TestFilesGetOfAFolderSaysAFolderHasNoBytes(t *testing.T) {
 	}
 }
 
+func TestFilesGetRequiresALocalNameForTheDefaultOutput(t *testing.T) {
+	instance := serving(t, "9.9.9", answering(strings.Replace(theStoredFile, "bahn.pdf", "folder/bahn.pdf", 1)))
+	env := environment(t, map[string]string{config.EnvURL: instance.URL, config.EnvToken: secret})
+	got := run(t, env, "files", "get", bahnID)
+	if got.code != exit.Usage || !strings.Contains(got.stderr, "--out") || len(instance.Requests) != 1 {
+		t.Fatalf("unexpected download: %+v, %d requests", got, len(instance.Requests))
+	}
+}
+
 func TestFilesMkdirMakesOneFolderAndPrintsItsId(t *testing.T) {
 	var sent map[string]any
 
@@ -562,6 +571,30 @@ func TestFilesUsesTheIdWhenOneIsGivenRatherThanWalkingAPath(t *testing.T) {
 	}
 	if !strings.Contains(got.stdout, "bahn.pdf") {
 		t.Fatalf("the file was not read by its id: %q", got.stdout)
+	}
+	if len(instance.Requests) != 1 {
+		t.Fatalf("one metadata read should suffice, got %d", len(instance.Requests))
+	}
+}
+
+func TestFileIdLookupReturnsTheFailureOfTheRelevantRequest(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {
+		instance := serving(t, "9.9.9", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("folder") == bahnID {
+				refusing(http.StatusForbidden, `{"type":"/problems/denied","detail":"folder unavailable"}`)(w, r)
+				return
+			}
+			refusing(status, `{"type":"/problems/file","detail":"file unavailable"}`)(w, r)
+		})
+		env := environment(t, map[string]string{config.EnvURL: instance.URL, config.EnvToken: secret})
+		got := run(t, env, "files", "get", bahnID)
+		wantRequests, message := 1, "file unavailable"
+		if status == http.StatusNotFound {
+			wantRequests, message = 2, "folder unavailable"
+		}
+		if got.code != exit.Denied || !strings.Contains(got.stderr, message) || len(instance.Requests) != wantRequests {
+			t.Errorf("file status %d: %+v, %d requests", status, got, len(instance.Requests))
+		}
 	}
 }
 

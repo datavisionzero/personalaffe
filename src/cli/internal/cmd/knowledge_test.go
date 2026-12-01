@@ -173,8 +173,7 @@ func TestKnowledgeNewSendsTheTitleTheParentAndTheBody(t *testing.T) {
 		t.Fatalf("what was sent is %v", sent)
 	}
 
-	// A trailing newline is the shell's; the newlines inside are the person's.
-	if sent["markdown"] != strings.TrimRight(page, "\n") {
+	if sent["markdown"] != page {
 		t.Fatalf("the body did not survive: %q", sent["markdown"])
 	}
 	if strings.TrimSpace(got.stdout) != bahnPageID {

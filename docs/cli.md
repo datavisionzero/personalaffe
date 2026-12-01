@@ -168,18 +168,10 @@ pea scratchpad add --text-file note.md
 cat note.md | pea scratchpad add --text-file -
 ```
 
-A trailing newline is how a shell ends a line and is dropped; the newlines
-inside are the person's and stay. Text that is not ASCII survives unchanged.
-Where a verb takes a stored file rather than text, every byte survives, the last
-newline included.
-
-`pea scratchpad add` and `pea scratchpad edit` are the first callers. The rest
-arrive with their applications, and they read their text through the same code:
-what breaks first — Unicode, and newlines — breaks the same way for all of them.
-
-The instance drops a trailing newline too, so text written straight to the API
-is normalised the same way. It drops **one**, never two: a second trailing
-newline is somebody's blank line ([`docs/api.md`](./api.md), The Scratchpad).
+`pea` sends the text as read, including Unicode and trailing newlines.
+Scratchpad removes one final LF or CRLF when storing new text. A second
+trailing newline is kept, and pinning an existing entry preserves its text.
+Knowledge pages, task descriptions and file uploads retain their final newlines.
 
 ## Exit codes
 

@@ -3,9 +3,38 @@ package keychain
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
+
+func TestLibsecretDistinguishesMissingEntriesFromServiceFailures(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("secret-tool runs on Linux")
+	}
+	path := filepath.Join(t.TempDir(), "secret-tool")
+	store := &libsecret{tool: path}
+	for _, diagnostic := range []string{"", "service unavailable"} {
+		if err := os.WriteFile(path, []byte("#!/bin/sh\necho '"+diagnostic+"' >&2\nexit 1\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		_, loadErr := store.Load("instance")
+		deleteErr := store.Delete("instance")
+		if diagnostic == "" {
+			if !errors.Is(loadErr, ErrNotFound) || deleteErr != nil {
+				t.Fatalf("missing entry: lookup %v, clear %v", loadErr, deleteErr)
+			}
+		} else {
+			for _, err := range []error{loadErr, deleteErr} {
+				if err == nil || !strings.Contains(err.Error(), diagnostic) {
+					t.Fatalf("missing service diagnostic: %v", err)
+				}
+			}
+		}
+	}
+}
 
 // What `security` actually says, in the three shapes that matter. They are
 // written down here because the tool's exit code is the signal and its output
