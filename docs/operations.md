@@ -656,8 +656,8 @@ They are not the same thing, and **a backup that takes one without the other is
 half a backup**: a file is a row in one and bytes in the other, and neither on
 its own is the file. A database restored without its volume is a listing of
 files that cannot be downloaded; a volume restored without its database is bytes
-under names nobody can read, since a file's address is its id and the name the
-owner gave it is in the database. Taking them consistently together is
+under names nobody can read. The database maps the owner's filename and stable
+file id to the id of the current bytes. Taking them consistently together is
 [Backing it up](#backing-it-up), below. `incoming/` is not in a backup: nothing
 points at what is in it and the tidy-up empties it within the hour.
 
@@ -730,7 +730,7 @@ create on the container's behalf, no ownership to get right, and nothing that
 | | |
 | --- | --- |
 | `database.sql` | Everything in the database: the owner and their security material, agent access and its permissions, application switches, tile preferences, the weather place, every page and its revisions, tasks, Scratchpad entries, file metadata — and the Trash, with its deadlines still where they were. |
-| `files/…` | The owner's files, as files, under the same names the database points at. |
+| `files/…` | All file contents referenced by the database, including files in the Trash, and operator-managed regular files kept under `files/`. |
 | `manifest.json` | What this backup is, and it is written **last**. |
 
 The manifest carries the instance's version, the moment it was taken, what took
@@ -773,6 +773,11 @@ taking half of a different moment. And the hourly sweep does not run: the backup
 takes the lock the sweep takes, so a purge that would have destroyed content
 between the dump and the files cannot start, and one that had already started
 finishes before the backup begins. Neither is timed and neither is hoped for.
+
+The backup holds a shared lock on the file metadata table from the database
+dump through the last archived file. A file change already in flight finishes
+before the lock is acquired or waits for it to be released. A missing file
+aborts the backup before the manifest is written.
 
 **It ends whether or not anything ends it.** The pause is a deadline in the
 database and not a flag in a process: a backup killed between two of its steps
@@ -825,13 +830,19 @@ Three steps and a stop between them, which is why it is a script and not a line:
 2. `docker compose run --rm -T personalaffe restore --from -` — a one-off
    container from the same image, with the same volumes and the same connection
    string, reading the archive on its standard input.
-3. `docker compose up -d --wait` — and the instance starts on what the backup
-   says it is.
+3. After a successful restore, `docker compose up -d --wait` starts the instance.
+
+If the restore fails, the script leaves the instance stopped. For a refusal
+before installation, you can start it again with its original data. If loading
+the database or installing the files failed, keep the instance offline and retry
+with a verified backup. The restore output identifies the staging and previous
+file directories for inspection. Remove leftover recovery directories after
+verifying a successful restore.
 
 ### What it refuses, before it changes anything
 
-Everything slow and fallible happens before anything is replaced. The archive is
-unpacked beside the storage root and every part of it is weighed and hashed
+The archive is
+unpacked under the storage root and every part of it is weighed and hashed
 against the manifest; only then is the database loaded, in one transaction, and
 only then do two renames put the files in place.
 
@@ -841,6 +852,7 @@ only then do two renames put the files in place.
 | a file the manifest names and the archive does not carry | half a backup is not a backup, and the failure it would otherwise cause is a download that 404s months later |
 | a length or a checksum that does not match | the archive is damaged; better to know now |
 | a schema this build does not know | the same refusal an instance makes when it meets a database a newer build wrote — there is no downgrade path |
+| a target with migrations absent from the archive | the dump can replace only the database objects it knows. Use fresh volumes and start only the database before restoring. |
 | an instance that is not empty | you may have pointed it at the wrong one |
 
 **Nothing is changed by any of those.** The last one is the only one with a way
@@ -932,26 +944,44 @@ on purpose.
 
 ### When the upgrade is the thing that went wrong
 
-Going back a version is restoring the backup you took, and it is one command —
-the image an instance runs is a variable, so naming the earlier one is the whole
-of it:
+Restore the pre-upgrade backup into a **fresh Compose project** and serve it
+with the image that took the backup. A plain SQL dump describes the source
+schema. A newer database can contain tables and constraints the dump has
+never seen, so it cannot reliably replace that schema in place.
+
+The shipped Compose file gives each project its own database and file volumes.
+If you customized it to use external volumes, explicitly named volumes or bind
+mounts, give the recovery project fresh storage for **both** services first.
+Keep the same public address and port so the reverse proxy reaches the
+restored instance. Identify the exact earlier image tag or digest before
+stopping the current project.
+
+Run these commands from the same directory and with the same Compose settings
+as the upgrade. The database restore command uses the current image. Starting
+the application is the step that applies migrations, so select the earlier
+image for that step.
 
 ```sh
-PERSONALAFFE_IMAGE=personalaffe:the-one-you-were-on \
-  scripts/restore.sh before-the-upgrade.tar --over-a-populated-instance
+# Substitute the exact image that took before-the-upgrade.tar.
+earlier_image='personalaffe:the-one-you-were-on'
+rollback_project="personalaffe-rollback-$(date -u +%Y%m%d%H%M%S)"
+rollback() { docker compose -p "$rollback_project" -f deploy/docker-compose.yml "$@"; }
+
+docker compose -f deploy/docker-compose.yml stop &&
+  rollback up -d --wait db &&
+  rollback run --rm -T --no-deps personalaffe restore --from - < before-the-upgrade.tar &&
+  PERSONALAFFE_IMAGE="$earlier_image" rollback up -d --wait personalaffe
 ```
 
-That stops what is serving, puts the archive back with a one-off container from
-that image, and starts it again — eight to twelve seconds on the same rehearsal,
-for an archive of three megabytes. A larger one takes longer in proportion:
-every byte of it is unpacked and hashed against the manifest **before** anything
-is replaced. `--over-a-populated-instance` is **the irreversible step**:
-everything before it is refusable and refuses ("What it refuses, before it
-changes anything"), and past it what the instance held is gone.
+Sign in and check a known page and a file download. The restored workspace
+contains the state at backup time. Writes made later are still in the stopped
+project's volumes. If the restore fails, keep both projects' volumes and
+inspect the output. To return to the upgraded project when it is safe to
+serve, stop the recovery project first to release the port.
 
-**What it costs is the window.** Everything written between the backup and the
-rollback is not in the archive and does not come back. Say what that window is
-before you open it, and take the backup as late as you can.
+Record the recovery project name and the earlier image in the installation's
+Compose settings before future restarts or updates. In the shipped layout,
+`COMPOSE_PROJECT_NAME` and `PERSONALAFFE_IMAGE` in `deploy/.env` select them.
 
 You do not have to roll back to discover the upgrade failed halfway: an instance
 started against a schema a newer build wrote **refuses to serve rather than
@@ -974,18 +1004,16 @@ one it misunderstands, and serving it would be worse.
 scripts/rehearse-an-upgrade.sh
 ```
 
-Fifteen steps, against the images an operator installs, and CI runs it nightly
-and on demand. Every claim in this section was run rather than written: a life
-put into an earlier build through the API, upgraded with a second container starting beside
-it, read back out through the same browser session that was open before it — an
-upgrade does not sign anybody out, and that is the one place it differs from a
-restore — the earlier image put back in front of the new schema to earn the
-refusal above, and then, on a second instance, the whole way back: backup,
-upgrade, a page written afterwards, rollback, and that page gone.
+The rehearsal builds earlier images from the repository's history and runs
+nightly and on demand. It checks a concurrent upgrade, reads the owner's data
+through the existing browser session, and verifies that the earlier image
+refuses the upgraded schema. It then restores a pre-upgrade backup into a
+fresh project and starts the earlier image there. A page written after the
+upgrade must be absent from the restored workspace and readable when the
+original upgraded project starts again.
 
-It builds the earlier builds out of this repository's own history and it
-destroys both volumes twice. Do not run it against an installation you care
-about.
+Run this script against a disposable installation. It deletes the rehearsal
+volumes during setup and cleanup.
 
 ## The three verbs this image has
 

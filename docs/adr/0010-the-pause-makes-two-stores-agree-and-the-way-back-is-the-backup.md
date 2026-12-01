@@ -80,11 +80,10 @@ start, only ever forward; two containers starting at once take an advisory lock
 rather than migrating against each other; and a build put in front of a schema a
 newer one wrote refuses to serve and names what it does not know.
 
-**Rolling back is restoring**, with the earlier image named — one command, and
-no new verb was needed to find that out. What it costs is the window: everything
-written between the backup and the rollback is gone, which is why the procedure
-begins with taking a backup and why the rehearsal ends by asking for a page
-written after it and getting a `404`. The cost is shown rather than described.
+**Rolling back restores the pre-upgrade backup into a fresh Compose project.**
+The earlier image serves the restored workspace. The stopped upgraded
+installation retains its database and files, including changes made after the
+backup. The rehearsal checks a later page against both installations.
 
 Writing a `pg_dump` into the upgrade instructions would have been the tempting
 version of this, and it is wrong: a dump is the database without the files, so

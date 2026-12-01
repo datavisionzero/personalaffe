@@ -7,7 +7,7 @@
 # An upgrade is the one operation an owner performs on an instance that already
 # has everything in it, and **a way back that has only ever been written down is
 # a way back nobody has walked.** So this walks it, against the images an
-# operator installs, and CI runs it on every push.
+# operator installs, and CI runs it nightly and on demand.
 #
 # It is in two acts, and they start from two different earlier builds, which
 # needs a word. There is no released personalaffe yet, so "the earlier build" is
@@ -260,33 +260,40 @@ export PERSONALAFFE_IMAGE="$upgraded"
 "${compose[@]}" up -d --wait personalaffe >/dev/null 2>&1
 wait_for_it
 ok "$(the_image_serving_now) is serving"
-# This build and that one share a schema, so nothing migrates here — the
-# migration is the first act's subject and this one's is the way back. Said out
-# loud, because a rehearsal that let it be assumed either way would be no use.
 migrated="$(what_it_migrated personalaffe)"
 ok "${migrated:-nothing to migrate: these two builds share a schema}"
 
-say "And a page written afterwards, which is what the way back will cost"
-# The upgrade is the thing that went wrong in this story. What an operator loses
-# by going back is everything written between the backup and the rollback, and a
-# rehearsal that did not write anything in that window could not show it.
+say "Write a page that distinguishes the upgraded instance from the backup"
 after_id="$(api -X POST "$instance/api/knowledge/pages" \
-  -d '{"title":"Written after the upgrade","parent":null,"markdown":"This is the part that does not survive."}' \
+  -d '{"title":"Written after the upgrade","parent":null,"markdown":"This page belongs to the upgraded instance."}' \
   | field '"id"')"
 ok "one page, written on the new build"
 
-say "The way back: stop, put the pre-upgrade backup back, start the earlier build"
-# One sequence and one command, because the image the instance runs is a
-# variable: `restore.sh` stops what is serving, puts the archive back with a
-# one-off container from that image, and starts it again — so naming the earlier
-# image is the whole of the rollback.
-#
-# `--over-a-populated-instance` is the irreversible step. Everything up to it is
-# refusable and refuses; past it, what the instance had is gone.
-export PERSONALAFFE_IMAGE="$earlier"
+say "Restore into a fresh project and start the earlier build"
 given="$SECONDS"
-"$root/scripts/restore.sh" "$work/before-the-upgrade.tar" --over-a-populated-instance \
-  > "$work/rollback.out" 2>&1 || { cat "$work/rollback.out"; fail "the rollback did not finish"; }
+"${compose[@]}" stop >/dev/null
+upgraded_compose=("${compose[@]}")
+rollback_project="personalaffe-rehearsal-rollback-$(date -u +%s)-$$"
+compose+=(--project-name "$rollback_project")
+rollback_compose=("${compose[@]}")
+cleanup_rollback() {
+  local result=$?
+  if [ "$result" -ne 0 ]; then
+    "${rollback_compose[@]}" logs --no-color >&2 || true
+  fi
+  "${rollback_compose[@]}" down -v --remove-orphans >/dev/null || true
+  rm -rf "$work"
+}
+trap cleanup_rollback EXIT
+
+# The restore verb can read earlier backups without migrating them. Only the
+# earlier image starts the application on the restored database.
+"${compose[@]}" up -d --wait db
+"${compose[@]}" run --rm -T --no-deps personalaffe restore --from - \
+  < "$work/before-the-upgrade.tar" > "$work/rollback.out" 2>&1 \
+  || { cat "$work/rollback.out"; fail "the rollback did not finish"; }
+export PERSONALAFFE_IMAGE="$earlier"
+"${compose[@]}" up -d --wait personalaffe
 wait_for_it
 sed 's/^/    /' "$work/rollback.out" | tail -8
 ok "it answered again $((SECONDS - given)) seconds after the command was given"
@@ -302,13 +309,24 @@ ok "signed in again — a restore signs every browser out, and this one is a res
 
 read_the_life_out
 
-say "And the page written after the upgrade is not"
+say "The restored project serves the workspace as of backup time"
 lost="$(status_of "$instance/api/knowledge/pages/$after_id")"
 test "$lost" = "404" || fail "the page written after the backup survived the rollback ($lost)"
-ok "404 — the window between the backup and the rollback is the cost, and it is real"
+ok "the earlier build serves the backup"
 
-say "Taking it down again"
+say "The original upgraded project still holds the later page"
+"${compose[@]}" stop >/dev/null
+compose=("${upgraded_compose[@]}")
+export PERSONALAFFE_IMAGE="$upgraded"
+"${compose[@]}" up -d --wait
+wait_for_it
+rm -f "$jar"
+sign_in
+test "$(status_of "$instance/api/knowledge/pages/$after_id")" = "200" \
+  || fail "the upgraded project lost the later page"
+ok "the original volumes retain the post-upgrade write"
+
+say "Taking down the rehearsal projects"
 "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1
-ok "both volumes gone"
 
 printf '\nAll %d steps passed. The upgrade is an upgrade, and the way back is a way back.\n' "$step"
