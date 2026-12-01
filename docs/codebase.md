@@ -1066,9 +1066,11 @@ drawer. Files keeps its folder listing and breadcrumbs.
 favorites and the twelve most recent destinations. Screens register loaded page,
 list and folder names. The app switcher resumes the most recent destination for
 that application; a missing destination detected by its screen is forgotten.
-`home/Launchpad.tsx` shows reorderable favorites, applications and the six most
-recent visits above the existing dashboard. The header star pins the current
-destination. App favorites point to the app root; page, list and folder favorites
+Home leads with Today and Continue working. The open tasks tile groups due and
+overdue tasks above the remaining open tasks. Continue working shows the latest
+visit and up to three favorite destinations, with controls to see earlier visits
+and arrange all favorites. All apps opens the application catalog below them.
+The header star pins the current destination. App favorites point to the app root; page, list and folder favorites
 point to their stable routes. Disabled or inaccessible apps are filtered out of
 all these navigation surfaces.
 

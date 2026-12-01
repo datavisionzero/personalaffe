@@ -236,7 +236,7 @@ describe("the frame", () => {
 
       await userEvent.keyboard("{Meta>}k{/Meta}");
 
-      const field = await screen.findByRole("combobox", { name: "Go anywhere, or type a command" });
+      const field = await screen.findByRole("combobox", { name: "Search workspace or run a command" });
       await userEvent.type(field, "task");
 
       await userEvent.keyboard("{Enter}");
@@ -262,7 +262,7 @@ describe("the frame", () => {
       // The palette's own field is something being typed into, so `?` and `h`
       // belong to it rather than to the frame.
       await userEvent.keyboard("{Meta>}k{/Meta}");
-      const field = await screen.findByRole("combobox", { name: "Go anywhere, or type a command" });
+      const field = await screen.findByRole("combobox", { name: "Search workspace or run a command" });
       await userEvent.type(field, "h?");
 
       expect(field).toHaveValue("h?");
@@ -300,7 +300,7 @@ describe("the frame", () => {
 
       await userEvent.keyboard("{Meta>}k{/Meta}");
 
-      const field = await screen.findByRole("combobox", { name: "Go anywhere, or type a command" });
+      const field = await screen.findByRole("combobox", { name: "Search workspace or run a command" });
       await userEvent.type(field, "arch");
 
       const row = await screen.findByText("Architecture decisions");
@@ -327,7 +327,7 @@ describe("the frame", () => {
 
       await userEvent.keyboard("{Meta>}k{/Meta}");
 
-      const field = await screen.findByRole("combobox", { name: "Go anywhere, or type a command" });
+      const field = await screen.findByRole("combobox", { name: "Search workspace or run a command" });
       await userEvent.type(field, "a");
 
       await waitFor(() =>

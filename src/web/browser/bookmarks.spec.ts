@@ -203,7 +203,7 @@ test("reading list survives opening and supports mark-read undo and combined fil
   await page.getByRole("button", { name: "Undo mark as read", exact: true }).click();
   await expect(link).toBeVisible();
   await page.getByRole("link", { name: "See full reading list", exact: true }).click();
-  await expect(page.getByLabel("Reading list only", { exact: true })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Reading list", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("searchbox", { name: "Search bookmarks", exact: true }).fill(title);
   await expect(page.getByRole("region", { name: "Reading list", exact: true }).getByRole("link", { name: new RegExp(title) })).toBeVisible();
   await page.reload();
@@ -268,7 +268,7 @@ test("private visibility stays in one tab across search, palette and Trash", asy
   expect((await other.request.get(`/api/bookmarks/${bookmark.id}`)).status()).toBe(404);
   await other.close(); await page.bringToFront();
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByRole("combobox", { name: "Go anywhere, or type a command" }).fill(marker);
+  await page.getByRole("combobox", { name: "Search workspace or run a command" }).fill(marker);
   await expect(page.getByRole("option", { name: new RegExp(marker) }).filter({ hasText: "Bookmarks" })).toBeVisible();
   await page.getByRole("option", { name: /Search for/ }).click();
   await expect(page.getByRole("list", { name: "What was found" }).getByText(marker, { exact: true }).first()).toBeVisible();

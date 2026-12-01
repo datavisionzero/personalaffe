@@ -4,6 +4,8 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   ListTodoIcon,
+  ListOrderedIcon,
+  MoreVerticalIcon,
   PencilIcon,
   PlusIcon,
   StickyNoteIcon,
@@ -22,12 +24,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { refusal } from "@/session/useSession";
 import { Field, Refused } from "@/shared/Form";
 import { Markdown } from "@/shared/Markdown";
 import { MarkdownField } from "@/shared/MarkdownField";
 import { useAsk } from "@/shared/ask";
-import { todayHere } from "@/tasks/today";
+import { TaskDue } from "./TaskDue";
 import { Busy, Denied, Disabled, Empty, Failed } from "@/shell/States";
 
 type Lists = Schemas["TaskListsResponse"];
@@ -54,12 +59,6 @@ type Gone = {
 /**
  * Tasks: the lists beside them, a box to tick, and an order the owner sets
  * (`docs/api.md`, Tasks).
- *
- * <b>A due date is drawn from the date and never from a `Date`.</b> The
- * instance answers `2026-09-14`; parsing that into a JavaScript `Date` and
- * formatting it is exactly how it becomes the thirteenth for somebody west of
- * the instance. So the string is split and reassembled, and today is compared
- * as a string too.
  *
  * <b>Moving is two buttons and not a drag.</b> A drag needs a pointer, and this
  * screen has to work with a keyboard alone at 400px; a personal list is short
@@ -92,6 +91,7 @@ export function Tasks() {
   const [working, setWorking] = useState<string>();
   const [making, setMaking] = useState(false);
   const [editing, setEditing] = useState<Task>();
+  const [reorderingList, setReorderingList] = useState<string>();
   const [renaming, setRenaming] = useState<List>();
   const [gone, setGone] = useState<Gone>();
   // Whose notes are the other way round from how they start: closed, except on
@@ -139,6 +139,7 @@ export function Tasks() {
   const here = open !== undefined && tasks.asked.at === "known" ? tasks.asked.value.items : [];
   const openTasks = here.filter((task) => !task.completed);
   const done = here.filter((task) => task.completed);
+  const reordering = open !== undefined && reorderingList === open;
 
   const order = here.map((task) => `${task.id}${task.completed ? "+" : "-"}`).join(" ");
 
@@ -274,6 +275,7 @@ export function Tasks() {
     );
 
     if (went) {
+      refocus.current = ["undo-deletion"];
       setGone({ at: address, sentence: `${task.title} is in the Trash.`, back: [task.id] });
       tasks.refresh();
       lists.refresh();
@@ -464,6 +466,7 @@ export function Tasks() {
       <Button
         variant="outline"
         size="sm"
+        data-control="undo-deletion"
         disabled={working !== undefined}
         onClick={() => void putBack(gone)}
       >
@@ -542,7 +545,19 @@ export function Tasks() {
             {current !== undefined && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="min-w-0 truncate text-lg font-semibold tracking-tight">{current.name}</h2>
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
+                  {(openTasks.length > 1 || done.length > 1 || reordering) && (
+                    <Button
+                      variant={reordering ? "secondary" : "ghost"}
+                      size="sm"
+                      aria-pressed={reordering}
+                      disabled={working !== undefined}
+                      onClick={() => setReorderingList(reordering ? undefined : open)}
+                    >
+                      <ListOrderedIcon aria-hidden />
+                      {reordering ? "Finish reordering" : "Reorder tasks"}
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -703,7 +718,7 @@ export function Tasks() {
               key={task.id}
               id={`task-${task.id}`}
               aria-current={task.id === marked ? "true" : undefined}
-              className={`flex flex-wrap items-center gap-2 p-2.5 ${
+              className={`flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1 ${
                 task.id === marked ? "bg-muted/60" : ""
               }`}
             >
@@ -721,70 +736,77 @@ export function Tasks() {
                 }}
               />
 
-              <span
-                className={`min-w-0 flex-1 text-sm ${
-                  task.completed ? "text-muted-foreground line-through" : ""
-                }`}
-              >
-                {task.title}
-              </span>
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-x-3 sm:flex-row sm:items-center">
+                {noted ? (
+                  <button
+                    type="button"
+                    className={`min-w-0 rounded-sm text-left text-sm wrap-anywhere hover:underline focus-visible:outline-ring sm:flex-1 ${task.completed ? "text-muted-foreground line-through" : ""}`}
+                    aria-expanded={shown}
+                    aria-label={`${shown ? "Hide" : "Show"} the notes on ${task.title}`}
+                    onClick={() => flip(task)}
+                  >
+                    {task.title} <StickyNoteIcon aria-hidden className="text-muted-foreground inline size-3.5 align-middle" />
+                  </button>
+                ) : (
+                  <span className={`min-w-0 text-sm wrap-anywhere sm:flex-1 ${task.completed ? "text-muted-foreground line-through" : ""}`}>
+                    {task.title}
+                  </span>
+                )}
+                {task.due_on !== null && <TaskDue day={task.due_on} completed={task.completed} />}
+              </div>
 
-              {/* Only where there is something to read: a button on every row
-                  would say nothing about which tasks have more to them. */}
-              {noted && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-expanded={shown}
-                  aria-label={`${shown ? "Hide" : "Show"} the notes on ${task.title}`}
-                  onClick={() => flip(task)}
-                >
-                  <StickyNoteIcon aria-hidden />
-                </Button>
+              {reordering ? (
+                <div className="flex items-center">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-11"
+                    data-control={`${task.id}:up`}
+                    disabled={working === task.id || place === 0}
+                    aria-label={`Move ${task.title} up`}
+                    onClick={() => step(task, -1)}
+                  >
+                    <ChevronUpIcon aria-hidden />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-11"
+                    data-control={`${task.id}:down`}
+                    disabled={working === task.id || place === group.length - 1}
+                    aria-label={`Move ${task.title} down`}
+                    onClick={() => step(task, 1)}
+                  >
+                    <ChevronDownIcon aria-hidden />
+                  </Button>
+                </div>
+              ) : (
+                <DropdownMenu>
+                  <DropdownMenuTrigger render={
+                    <Button id={`task-actions-${task.id}`} variant="ghost" size="icon" className="size-11" aria-label={`Actions for ${task.title}`} />
+                  }>
+                    <MoreVerticalIcon aria-hidden />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-44">
+                    <DropdownMenuItem
+                      className="min-h-11 gap-2 px-3"
+                      disabled={working === task.id}
+                      onClick={() => setEditing(task)}
+                    >
+                      <PencilIcon aria-hidden /> Edit
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="min-h-11 gap-2 px-3"
+                      variant="destructive"
+                      disabled={working === task.id}
+                      onClick={() => void discard(task)}
+                    >
+                      <Trash2Icon aria-hidden /> Move to Trash
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
-
-              {task.due_on !== null && <Due day={task.due_on} completed={task.completed} />}
-
-              <span className="flex items-center gap-0.5">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  data-control={`${task.id}:up`}
-                  disabled={working === task.id || place === 0}
-                  aria-label={`Move ${task.title} up`}
-                  onClick={() => step(task, -1)}
-                >
-                  <ChevronUpIcon aria-hidden />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  data-control={`${task.id}:down`}
-                  disabled={working === task.id || place === group.length - 1}
-                  aria-label={`Move ${task.title} down`}
-                  onClick={() => step(task, 1)}
-                >
-                  <ChevronDownIcon aria-hidden />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={working === task.id}
-                  aria-label={`Edit ${task.title}`}
-                  onClick={() => setEditing(task)}
-                >
-                  <PencilIcon aria-hidden />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={working === task.id}
-                  aria-label={`Delete ${task.title}`}
-                  onClick={() => void discard(task)}
-                >
-                  <Trash2Icon aria-hidden />
-                </Button>
-              </span>
 
               {shown && (
                 <Markdown className="text-muted-foreground basis-full pl-6">
@@ -809,32 +831,6 @@ export function Tasks() {
 
     return <Failed why={sentence} again={again} />;
   }
-}
-
-/**
- * A due date, as the day it is.
- *
- * <b>Nothing here makes a `Date`.</b> The instance answers `2026-09-14`, and
- * that string is a calendar day rather than a moment (`docs/api.md`, Tasks);
- * `new Date("2026-09-14")` is midnight UTC, which is the thirteenth for
- * everybody west of it. So the day is read out of the string and compared to
- * today's, which is taken from the browser's own calendar.
- */
-function Due({ day, completed }: { day: string; completed: boolean }) {
-  const today = todayHere();
-  const overdue = !completed && day < today;
-  const now = day === today;
-
-  return (
-    <span
-      className={`shrink-0 text-xs ${
-        overdue ? "text-destructive font-medium" : now ? "text-brand font-medium" : "text-muted-foreground"
-      }`}
-    >
-      {overdue ? "overdue " : now ? "today " : ""}
-      {day}
-    </span>
-  );
 }
 
 /** The name form shared by creating and renaming a list. */
@@ -927,7 +923,7 @@ function EditATask({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl" finalFocus={() => document.getElementById(`task-actions-${task.id}`) ?? document.getElementById("capture")}>
         <form
           className="flex flex-col gap-4"
           onSubmit={(event) => {

@@ -23,6 +23,9 @@ test("keeps a page favorite across reloads and resumes it from the app switcher"
 });
 
 test("arranges and removes application favorites without clearing recent visits", async ({ page }) => {
+  const allApps = page.getByRole("button", { name: "All apps" });
+  await expect(allApps).toHaveAttribute("aria-expanded", "false");
+  await allApps.click();
   await page.getByRole("button", { name: "Favorite Tasks", exact: true }).click();
   await page.getByRole("button", { name: "Favorite Files", exact: true }).click();
   await page.getByRole("button", { name: "Arrange favorites" }).click();

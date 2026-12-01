@@ -64,7 +64,7 @@ export function Palette({ open, ...rest }: PaletteProps) {
       >
         <DialogHeader className="sr-only">
           <DialogTitle>Command palette</DialogTitle>
-          <DialogDescription>Go anywhere in the workspace, or run a command.</DialogDescription>
+          <DialogDescription>Find content, open an application, or run a command.</DialogDescription>
         </DialogHeader>
         {open && <PaletteBody {...rest} />}
       </DialogContent>
@@ -209,8 +209,8 @@ function PaletteBody({
           aria-expanded
           aria-controls="palette-commands"
           aria-activedescendant={selected ? `palette-${selected.id}` : undefined}
-          aria-label="Go anywhere, or type a command"
-          placeholder="Go anywhere, or type a command"
+          aria-label="Search workspace or run a command"
+          placeholder="Search workspace or run a command"
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);

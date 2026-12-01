@@ -79,6 +79,11 @@ function tasksAt(path: string) {
   );
 }
 
+async function taskAction(title: string, action: string) {
+  await userEvent.click(await screen.findByRole("button", { name: `Actions for ${title}` }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: action }));
+}
+
 describe("Tasks", () => {
   it("says there are no lists rather than drawing a blank page", async () => {
     anInstance({ "GET /api/tasks/lists": theLists() });
@@ -186,6 +191,7 @@ describe("Tasks", () => {
     });
 
     tasksAt(`/tasks/${einkauf.id}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Reorder tasks" }));
 
     await userEvent.click(await screen.findByRole("button", { name: "Move Brot holen up" }));
 
@@ -210,6 +216,7 @@ describe("Tasks", () => {
     });
 
     tasksAt(`/tasks/${einkauf.id}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Reorder tasks" }));
 
     await userEvent.click(await screen.findByRole("button", { name: "Move Käse holen up" }));
 
@@ -245,6 +252,7 @@ describe("Tasks", () => {
     });
 
     tasksAt(`/tasks/${einkauf.id}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Reorder tasks" }));
 
     // The first open one, with a completed one above it in the order.
     expect(await screen.findByRole("button", { name: "Move Milch holen up" })).toBeDisabled();
@@ -264,14 +272,14 @@ describe("Tasks", () => {
 
     tasksAt(`/tasks/${einkauf.id}`);
 
-    const edit = await screen.findByRole("button", { name: "Edit Milch holen" });
+    const actions = await screen.findByRole("button", { name: "Actions for Milch holen" });
 
     await userEvent.type(screen.getByLabelText("What has to be done"), "x");
 
     // The same element, and not one that looks the same: a row taken down and
     // put up again is a row that drops the focus of whoever was on it.
-    expect(edit.isConnected).toBe(true);
-    expect(screen.getByRole("button", { name: "Edit Milch holen" })).toBe(edit);
+    expect(actions.isConnected).toBe(true);
+    expect(screen.getByRole("button", { name: "Actions for Milch holen" })).toBe(actions);
   });
 
   it("keeps the keyboard on the task it moved and the box it ticked", async () => {
@@ -289,6 +297,7 @@ describe("Tasks", () => {
     });
 
     tasksAt(`/tasks/${einkauf.id}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Reorder tasks" }));
 
     (await screen.findByRole("button", { name: "Move Käse holen up" })).focus();
     await userEvent.keyboard("{Enter}");
@@ -314,28 +323,36 @@ describe("Tasks", () => {
     });
 
     tasksAt(`/tasks/${einkauf.id}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Reorder tasks" }));
 
     expect(await screen.findByRole("button", { name: "Move Milch holen up" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move Brot holen down" })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Finish reordering", pressed: true }));
+    expect(screen.queryByRole("button", { name: "Move Milch holen down" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Actions for Milch holen" })).toBeVisible();
   });
 
   it("reads a due date as the day it is, whatever the browser's timezone", async () => {
-    // Midnight UTC on the fourteenth is the thirteenth for anybody west of it.
-    // Nothing on this screen makes a `Date` out of a day, which is why the
-    // fourteenth is the fourteenth.
+    const year = new Date().getFullYear();
+    const day = `${year}-09-14`;
     anInstance({
       "GET /api/tasks/lists": theLists(einkauf),
-      [`GET /api/tasks/lists/${einkauf.id}/tasks`]: theTasks({ ...milch, due_on: "2026-09-14" }),
+      [`GET /api/tasks/lists/${einkauf.id}/tasks`]: theTasks({ ...brot, due_on: day }),
     });
-
     tasksAt(`/tasks/${einkauf.id}`);
 
-    expect(await screen.findByText(/2026-09-14/)).toBeInTheDocument();
+    const expected = new Date(year, 8, 14).toLocaleDateString(undefined, {
+      weekday: "short", month: "short", day: "numeric",
+    });
+    expect(await screen.findByText(expected)).toHaveAttribute("datetime", day);
   });
 
   it("marks a date that has passed, and today", async () => {
     const today = todayHere();
-    const yesterday = todayHere(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    const previous = new Date();
+    previous.setDate(previous.getDate() - 1);
+    const yesterday = todayHere(previous);
 
     anInstance({
       "GET /api/tasks/lists": theLists(einkauf),
@@ -347,8 +364,8 @@ describe("Tasks", () => {
 
     tasksAt(`/tasks/${einkauf.id}`);
 
-    expect(await screen.findByText(new RegExp(`overdue ${yesterday}`))).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`today ${today}`))).toBeInTheDocument();
+    expect(await screen.findByText("1 day overdue")).toHaveAttribute("datetime", yesterday);
+    expect(screen.getByText("Today")).toHaveAttribute("datetime", today);
   });
 
   it("says today is today in the browser's own calendar and not in UTC", () => {
@@ -374,7 +391,7 @@ describe("Tasks", () => {
 
     tasksAt(`/tasks/${einkauf.id}`);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Edit Milch holen" }));
+    await taskAction("Milch holen", "Edit");
 
     const dialog = within(screen.getByRole("dialog"));
 
@@ -411,7 +428,7 @@ describe("Tasks", () => {
 
     tasksAt(`/tasks/${einkauf.id}`);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Edit Milch holen" }));
+    await taskAction("Milch holen", "Edit");
 
     const dialog = within(screen.getByRole("dialog"));
 
@@ -438,7 +455,7 @@ describe("Tasks", () => {
 
     tasksAt(`/tasks/${einkauf.id}`);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Edit Milch holen" }));
+    await taskAction("Milch holen", "Edit");
 
     const dialog = within(screen.getByRole("dialog"));
 
@@ -554,7 +571,7 @@ describe("Tasks", () => {
 
     tasksAt(`/tasks/${einkauf.id}`);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Delete Milch holen" }));
+    await taskAction("Milch holen", "Move to Trash");
 
     expect(await screen.findByRole("status")).toHaveTextContent("Milch holen is in the Trash.");
 
@@ -580,7 +597,7 @@ describe("Tasks", () => {
 
     tasksAt(`/tasks/${einkauf.id}`);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Delete Milch holen" }));
+    await taskAction("Milch holen", "Move to Trash");
     await userEvent.click(await screen.findByRole("button", { name: "Put it back" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("no longer in the Trash");
