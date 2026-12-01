@@ -50,9 +50,9 @@ generators by hand, and both were run against it when it was first captured.*
 
 ## Conventions
 
-- **Every endpoint is under `/api`.** Everything outside it is the web
-  application's, which is what keeps the two from fighting over `/files`,
-  `/tasks` and `/pages`.
+- **Workspace REST endpoints use `/api`.** The optional remote MCP service uses
+  `/mcp` and publishes its own OAuth protected-resource metadata. See
+  [Connecting a remote MCP client](operations.md#connecting-a-remote-mcp-client).
 - **JSON in, JSON out**, `application/json`, UTF-8.
 - **Fields are `snake_case`.** `updated_at`, not `updatedAt`.
 - **A closed set travels as its word**, never as a number: `read_write`, not
@@ -674,8 +674,8 @@ fifteen seconds troubles a free provider four times an hour.
 
 **`attribution` is what a free provider is paid in.** Show it beside the number.
 
-**`available` is the operator's switch.** `PERSONALAFFE_WEATHER=off` and nothing
-in this product opens a socket to anywhere.
+**`available` is the operator's switch.** `PERSONALAFFE_WEATHER=off` stops calls
+to the weather provider.
 
 `PUT /api/weather/place` takes `{ "name": "…", "latitude": …, "longitude": …,
 "units": "metric" }` with `If-Match`, and all of them empty clears it. **The

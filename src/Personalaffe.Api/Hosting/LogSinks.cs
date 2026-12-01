@@ -38,6 +38,8 @@ public static class LogSinks
             // every command it runs, parameters included.
             .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
             .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
+            // Protocol traces may contain tool arguments and results.
+            .MinimumLevel.Override("ModelContextProtocol", LogEventLevel.Warning)
             .Enrich.FromLogContext()
             .Enrich.WithProperty("application", "personalaffe")
             .Enrich.WithProperty("version", InstanceVersion.Value)

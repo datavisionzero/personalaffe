@@ -5,8 +5,10 @@ using Personalaffe.Application.Acts.Bookmarks;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ModelContextProtocol.Protocol;
 using Personalaffe.Api.Hosting;
 using Personalaffe.Api.Http;
+using Personalaffe.Api.Mcp;
 using Personalaffe.Application.Acts;
 using Personalaffe.Application.Acts.Appearance;
 using Personalaffe.Application.Acts.Dashboard;
@@ -103,6 +105,7 @@ var builder = WebApplication.CreateBuilder(args);
 // There is no logger yet — this runs before the host is built, which is why the
 // message goes to stderr by hand.
 TrustedProxies trustedProxies;
+McpOAuthSettings? mcp;
 try
 {
     var logSettings = LogSettings.FromVariables(builder.Configuration[LogSettings.LevelVariable]);
@@ -149,16 +152,18 @@ try
     builder.Services.AddSingleton(trustedProxies);
 
     // Whether this instance asks anybody outside it about the weather, and how
-    // often (docs/operations.md). Off is a real setting: an instance that is
-    // not supposed to talk to anybody but its owner opens no socket at all.
+    // often (docs/operations.md).
     builder.Services.AddSingleton(WeatherSettings.FromVariables(
         builder.Configuration[WeatherSettings.Variable],
         builder.Configuration[WeatherSettings.FreshnessVariable]));
 
-    // Where this instance is reached, when the operator has said. Optional, and
-    // what it buys is a stricter check on browser writes (CsrfProtection).
-    builder.Services.AddSingleton(PublicUrlSettings.FromVariables(
-        builder.Configuration[PublicUrlSettings.Variable]));
+    // The origin for browser writes and, when enabled, MCP resource discovery.
+    var publicUrl = builder.Configuration[PublicUrlSettings.Variable];
+    builder.Services.AddSingleton(PublicUrlSettings.FromVariables(publicUrl));
+    mcp = McpOAuthSettings.FromVariables(
+        builder.Configuration[McpOAuthSettings.IssuerVariable],
+        builder.Configuration[McpOAuthSettings.SubjectVariable],
+        builder.Configuration[McpOAuthSettings.AgentVariable], publicUrl);
 }
 catch (ArgumentException refusal)
 {
@@ -256,6 +261,15 @@ builder.Services.AddScoped<SetTheAppearance>();
 
 // The door, in front of the `/api` group and nowhere else (docs/api.md).
 builder.Services.AddPersonalaffeAuthentication();
+
+if (mcp is not null)
+{
+    builder.Services.AddMcpOAuth(mcp);
+    builder.Services.AddMcpServer(options =>
+        options.ServerInfo = new Implementation { Name = "personalaffe", Version = InstanceVersion.Value })
+        .WithHttpTransport()
+        .WithPersonalaffeTools();
+}
 
 // Order is start order, and both run before anything is served, so that an
 // installation is `docker compose up` and nothing else. Storage first because it
@@ -368,6 +382,8 @@ app.UsePersonalaffeSecurityHeaders();
 
 app.UseRouting();
 
+app.UseMcpBoundary(mcp);
+
 // After routing, because it asks the endpoint whether it is behind the door;
 // before authorization, because what it establishes is who the caller is.
 app.UseAuthentication();
@@ -406,8 +422,16 @@ var api = app.MapGroup(Routes.Api)
     // operation, when it has one it can make. None of these three can.
     .ProducesProblem(StatusCodes.Status500InternalServerError);
 
-// Outside the door: the contract is what a client compiles against before it
-// has a credential, and what CI captures from an instance nobody has set up.
+if (mcp is not null)
+{
+    app.MapMcpOAuthMetadata(mcp);
+    app.MapMcp(McpBoundary.Path)
+        .RequireAuthorization(McpOAuth.Policy)
+        .WithMetadata(new McpToolChecksMaintenance())
+        .ExcludeFromDescription();
+}
+
+// Clients can read the REST contract before authenticating.
 app.MapOpenApi($"{Routes.Api}/openapi/{{documentName}}.json");
 
 api.MapInstance();

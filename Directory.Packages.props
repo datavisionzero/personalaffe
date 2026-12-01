@@ -33,6 +33,8 @@
   </ItemGroup>
 
   <ItemGroup Label="Api">
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.11" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
     <!-- Serves the document at /api/openapi/v1.json that the contract test
          captures into docs/api/openapi.json and compares against the checked-in
          one. Generating it at build time was tried in the siblings and dropped:

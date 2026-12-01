@@ -255,6 +255,60 @@ healthy with no database would be a container nothing is watching.
 Neither carries owner data or anything about the host. **Why** a readiness check
 failed is in the instance's log at warning, where the operator is.
 
+## Connecting a remote MCP client
+
+The server ships in the application image. It uses Streamable HTTP at
+`https://workspace.example.com/mcp`. The client signs in at your OAuth provider
+with Authorization Code and PKCE (S256). Personalaffe verifies the resulting
+access token using the provider’s OIDC discovery document and public signing keys.
+
+1. In **Settings → Agent access**, grant a named agent access to the applications
+   you want to expose. Copy its UUID. The OAuth setup uses this ID, and the
+   permissions and revocation in this screen take effect on the next MCP request.
+2. Register the MCP client with your OAuth provider. Use the exact redirect URI
+   shown by that client, enable Authorization Code with S256 and consent, and
+   provide its registered client ID in the MCP client. For a public client use
+   token endpoint authentication method `none`.
+3. Configure the provider to grant the scope `personalaffe.mcp` and issue signed
+   RFC 9068 access tokens with header `typ: at+jwt`, a stable user `sub`,
+   expiration, and audience `https://workspace.example.com/mcp`. Configure that
+   audience specifically for this resource. Both the client and the instance must
+   be able to reach the HTTPS issuer and validate its certificate.
+4. Set the following in the environment beside the Compose file. Use the
+   trusted proxy configuration described above and forward `X-Forwarded-Proto:
+   https`. Recreate the service with `docker compose up -d --wait`.
+
+   ```dotenv
+   PERSONALAFFE_PUBLIC_URL=https://workspace.example.com
+   PERSONALAFFE_MCP_ISSUER=https://login.example.com/realms/workspace
+   PERSONALAFFE_MCP_SUBJECT=<user sub at this issuer>
+   PERSONALAFFE_MCP_AGENT_ID=<workspace agent UUID>
+   ```
+
+5. Choose the remote HTTP transport in the MCP client and enter the public
+   `/mcp` URL. The first request returns a Bearer challenge with the metadata
+   address. Check discovery independently with
+   `curl -fsS https://workspace.example.com/.well-known/oauth-protected-resource/mcp`.
+   After sign-in, call `read_me` to see the agent and its application permissions.
+
+For Keycloak, use a dedicated OpenID Connect client with Standard flow enabled,
+PKCE method S256, consent required and the advanced RFC 9068 access-token header
+setting enabled (`access.token.header.type.rfc9068=true`). Add an optional
+client scope named `personalaffe.mcp`, include it in the token scope, and attach
+an Audience mapper with the public MCP URL as its custom audience. Include the
+subject mapper for access tokens. The user ID in the realm is the subject when
+using the standard public subject mapper.
+
+The tools cover Scratchpad, Knowledge and revisions, Tasks and lists, Files,
+Bookmarks, Search, Trash restore, Dashboard, Weather and instance information.
+The tool schemas describe their arguments. For example, `capture_entry` accepts
+`{"body":{"text":"Buy coffee","pinned":false}}`. Reads return workspace data
+under `data` and the entity tag under `etag` when available. Supply that tag or
+the previously read `updated_at` as `if_match` on guarded writes. Private
+bookmarks require an explicit `private_bookmarks: true` on each relevant call.
+Binary uploads take `data_base64`. Downloads and Knowledge ZIP exports return
+embedded binary resources. The MCP binary transfer limit is 8 MiB per call. Larger files can be streamed through `pea`.
+
 ## What it reads
 
 Eleven variables, and the instance reads them in one block before it opens a
@@ -271,10 +325,13 @@ of them ends with.
 | `PERSONALAFFE_MAX_STORAGE_MIB` | `5120` | Whole mebibytes, 1 to 1048576. How much the Files application may store in all, what is in the Trash included. Must not be smaller than the per-file limit. | The same two lines, about this variable. |
 | `PERSONALAFFE_TRASH_RETENTION` | `30` | Whole days, 1 to 3650. How long deleted knowledge pages, tasks, lists, files and folders stay recoverable. See below. | `… is a whole number of days.` or `… is between 1 and 3650 days.` |
 | `PERSONALAFFE_SCRATCHPAD_RETENTION` | `7` | Whole days, 1 to 3650. How long an unpinned Scratchpad entry lasts after it was last changed. See below. | The same two lines, about this variable. |
-| `PERSONALAFFE_WEATHER` | `on` | `on` or `off`. Whether this instance asks anybody outside it about the weather. Off, and nothing in this product opens a socket to anywhere. See below. | `… is on or off.` |
+| `PERSONALAFFE_WEATHER` | `on` | `on` or `off`. Whether this instance asks anybody outside it about the weather. Off disables weather requests. See below. | `… is on or off.` |
 | `PERSONALAFFE_WEATHER_FRESHNESS` | `15` | Whole minutes, 1 to 1440. How long a reading is held before the provider is asked again. | `… is a whole number of minutes.` or `… is between 1 and 1440 minutes.` |
 | `PERSONALAFFE_TRUSTED_PROXY` | unset | Which peers may speak for the caller: an address, a CIDR network, a comma-separated list of either, or `all`. Unset, nobody may. See below. | `…: 10.0.0.999 is neither an IP address nor ``all``.`, or `… neither a CIDR network nor ``all``.` for an entry with a `/` in it. |
-| `PERSONALAFFE_PUBLIC_URL` | unset | Where this instance is reached, like `https://workspace.example.com`. Optional: what it buys is a stricter check on writes made from a browser, which without it are checked against the host alone. It is never used to build a link. | `… is workspace.example.com, which is not an address this instance can be reached at: scheme and host, like https://workspace.example.com.` |
+| `PERSONALAFFE_PUBLIC_URL` | unset | Where this instance is reached, like `https://workspace.example.com`. Sets the origin for browser writes. Required for MCP discovery and audience validation. | `… is workspace.example.com, which is not an address this instance can be reached at: scheme and host, like https://workspace.example.com.` |
+| `PERSONALAFFE_MCP_ISSUER` | unset | Exact HTTPS issuer from the OAuth provider’s OIDC discovery document. Set all three MCP variables to enable the endpoint. | `… must be the exact HTTPS issuer URL.` |
+| `PERSONALAFFE_MCP_SUBJECT` | unset | The permitted user’s stable, case-sensitive access-token subject (`sub`). | `… must be the permitted user's subject identifier.` |
+| `PERSONALAFFE_MCP_AGENT_ID` | unset | UUID of the workspace agent whose permissions apply to MCP calls. | `… must identify the local agent access granted to MCP.` |
 | `PERSONALAFFE_LOG_LEVEL` | `Information` | `Verbose`, `Debug`, `Information`, `Warning`, `Error` or `Fatal`. | `… is "chatty", which is not a level. It is one of: …` |
 
 Two more are read by the Compose file rather than by the instance, and mean
@@ -429,10 +486,9 @@ that ignored them would be one an owner could walk past by deleting and
 uploading in turn, and then find they could not restore what they had deleted.
 Emptying the Trash is what gives that room back straight away.
 
-## The one request that leaves this instance
+## Requests to the weather provider
 
-The weather tile is the only thing in personalaffe that talks to anything but
-its own database and its own disk. It asks
+The weather tile asks
 [Open-Meteo](https://open-meteo.com), which needs no account, no API key and no
 secret in this file — which is why it is in the MVP at all
 ([ADR 0009](adr/0009-the-index-is-a-column-and-the-weather-waits-on-nobody.md)).
@@ -442,8 +498,8 @@ decimal places, and nothing about who is asking: not the owner's address, not a
 session, not the label they gave the place. The label is looked up once, in
 Settings, and stored; a tile never asks a geocoder.
 
-**`PERSONALAFFE_WEATHER=off` switches it off entirely**, and then nothing in
-this product opens a socket to anywhere. An instance on a machine that is
+**`PERSONALAFFE_WEATHER=off` disables weather requests.** When remote MCP is enabled,
+the instance also contacts the configured issuer for discovery and signing keys. An instance on a machine that is
 supposed to talk to nobody but its owner is a reasonable thing to run, and a
 tile is not a reason to take that away. The tile stays on the home page and says
 that this instance does not ask.
@@ -615,9 +671,8 @@ headers are read, the caller's address and the scheme; a longer chain is not
 this product's to reason about.
 
 `PERSONALAFFE_PUBLIC_URL` is the second half of telling the instance where it
-is. It is optional and it is not a link: what it buys is that a write arriving
-from a browser has its origin compared against this address whole, rather than
-against the host the request happened to arrive at.
+is. Browser writes are checked against this origin. Remote MCP also uses it to
+construct its public metadata and resource URLs.
 
 ## The two volumes, and which commands destroy them
 

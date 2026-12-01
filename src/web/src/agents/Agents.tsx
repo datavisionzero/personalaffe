@@ -220,6 +220,9 @@ function Row({
         <h3 className="font-medium">{agent.name}</h3>
         <code className="text-muted-foreground font-mono text-xs">{agent.token_prefix}…</code>
       </div>
+      <p className="text-muted-foreground text-xs">
+        Agent ID <code className="select-all break-all">{agent.id}</code>
+      </p>
 
       {agent.revoked_at ? (
         <p className="text-muted-foreground text-sm">

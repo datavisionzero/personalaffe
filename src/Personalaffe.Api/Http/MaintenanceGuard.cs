@@ -48,7 +48,10 @@ public sealed class MaintenanceGuard(RequestDelegate next)
 
         var writing = !Safe.Contains(context.Request.Method, StringComparer.Ordinal)
                       && context.GetEndpoint() is { } endpoint
-                      && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null;
+                      && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null
+                      // MCP uses POST for reads and writes alike. Its tool dispatcher
+                      // applies this same guard to the underlying workspace operation.
+                      && endpoint.Metadata.GetMetadata<McpToolChecksMaintenance>() is null;
 
         if (!writing)
         {
@@ -86,3 +89,5 @@ public sealed class MaintenanceGuard(RequestDelegate next)
             + "nothing has been changed and nothing has been lost.");
     }
 }
+
+internal sealed class McpToolChecksMaintenance;

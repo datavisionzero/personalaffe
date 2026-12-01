@@ -40,6 +40,9 @@ services:
       # every request looks as if it came from whatever spoke to the socket.
       PERSONALAFFE_TRUSTED_PROXY: "${PERSONALAFFE_TRUSTED_PROXY:-}"
       PERSONALAFFE_PUBLIC_URL: "${PERSONALAFFE_PUBLIC_URL:-}"
+      PERSONALAFFE_MCP_ISSUER: "${PERSONALAFFE_MCP_ISSUER:-}"
+      PERSONALAFFE_MCP_SUBJECT: "${PERSONALAFFE_MCP_SUBJECT:-}"
+      PERSONALAFFE_MCP_AGENT_ID: "${PERSONALAFFE_MCP_AGENT_ID:-}"
       PERSONALAFFE_LOG_LEVEL: "${PERSONALAFFE_LOG_LEVEL:-Information}"
       # The two periods this instance keeps things for, in whole days: how long
       # deleted lasting content stays recoverable, and how long an unpinned

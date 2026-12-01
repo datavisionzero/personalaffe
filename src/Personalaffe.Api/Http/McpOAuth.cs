@@ -1,0 +1,159 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Tokens;
+using Personalaffe.Application.Ports;
+using Personalaffe.Domain;
+
+namespace Personalaffe.Api.Http;
+
+public sealed record McpOAuthSettings(string Origin, string Issuer, string Subject, Guid AgentId)
+{
+    public const string IssuerVariable = "PERSONALAFFE_MCP_ISSUER";
+    public const string SubjectVariable = "PERSONALAFFE_MCP_SUBJECT";
+    public const string AgentVariable = "PERSONALAFFE_MCP_AGENT_ID";
+
+    public string Resource => Origin + "/mcp";
+    public string MetadataUrl => Origin + McpOAuth.MetadataPath;
+
+    public static McpOAuthSettings? FromVariables(string? issuer, string? subject, string? agent, string? publicUrl)
+    {
+        issuer = issuer?.Trim();
+        if (string.IsNullOrEmpty(issuer) && string.IsNullOrWhiteSpace(subject) && string.IsNullOrWhiteSpace(agent))
+        {
+            return null;
+        }
+
+        if (!IsHttpsAddress(issuer, out _))
+        {
+            throw new ArgumentException($"{IssuerVariable} must be the exact HTTPS issuer URL.");
+        }
+
+        if (string.IsNullOrWhiteSpace(subject))
+        {
+            throw new ArgumentException($"{SubjectVariable} must be the permitted user's subject identifier.");
+        }
+
+        if (!Guid.TryParse(agent, out var agentId) || agentId == Guid.Empty)
+        {
+            throw new ArgumentException($"{AgentVariable} must identify the local agent access granted to MCP.");
+        }
+
+        if (!IsHttpsAddress(publicUrl, out var origin) || origin!.AbsolutePath != "/")
+        {
+            throw new ArgumentException($"{PublicUrlSettings.Variable} must name the public HTTPS origin when MCP is enabled.");
+        }
+
+        return new McpOAuthSettings(origin.GetLeftPart(UriPartial.Authority), issuer!, subject, agentId);
+    }
+
+    private static bool IsHttpsAddress(string? value, out Uri? address) =>
+        Uri.TryCreate(value, UriKind.Absolute, out address)
+        && address.Scheme == Uri.UriSchemeHttps && address.Host.Length > 0
+        && address.UserInfo.Length == 0 && address.Query.Length == 0 && address.Fragment.Length == 0;
+}
+
+/// <summary>The OAuth resource server. The configured issuer owns login, consent and client registration.</summary>
+public static class McpOAuth
+{
+    public const string Scheme = "McpBearer";
+    public const string Policy = "mcp-access";
+    public const string Scope = "personalaffe.mcp";
+    public const string MetadataPath = "/.well-known/oauth-protected-resource/mcp";
+
+    public static void AddMcpOAuth(this IServiceCollection services, McpOAuthSettings settings)
+    {
+        // The default authentication middleware runs before the browser write guard.
+        // On MCP endpoints even a request carrying a session cookie uses only OAuth.
+        services.Configure<AuthenticationSchemeOptions>(Authentication.Scheme, options =>
+            options.ForwardDefaultSelector = context =>
+                context.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>()
+                    .Any(data => data.Policy == Policy) == true ? Scheme : null);
+
+        services.AddAuthentication().AddJwtBearer(Scheme, options =>
+        {
+            options.Authority = settings.Issuer;
+            options.MapInboundClaims = false;
+            options.IncludeErrorDetails = false;
+            options.SaveToken = false;
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                RequireSignedTokens = true,
+                ValidateIssuerSigningKey = true,
+                ValidateIssuer = true,
+                IssuerValidatorUsingConfiguration = (issuer, _, _, discovery) =>
+                    issuer == settings.Issuer && discovery?.Issuer == issuer
+                        ? issuer
+                        : throw new SecurityTokenInvalidIssuerException("Unexpected MCP issuer."),
+                ValidateAudience = true,
+                ValidAudience = settings.Resource,
+                IgnoreTrailingSlashWhenValidatingAudience = false,
+                RequireExpirationTime = true,
+                ValidateLifetime = true,
+                ClockSkew = TimeSpan.Zero,
+                ValidTypes = ["at+jwt", "application/at+jwt"],
+                ValidAlgorithms = ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512"],
+            };
+            options.Events = new JwtBearerEvents
+            {
+                OnTokenValidated = async context =>
+                {
+                    if (context.Principal?.FindFirst("sub")?.Value != settings.Subject)
+                    {
+                        context.Fail("This subject has no MCP grant.");
+                        return;
+                    }
+
+                    var store = context.HttpContext.RequestServices.GetRequiredService<IAgentAccessStore>();
+                    var access = await store.FindAsync(settings.AgentId, context.HttpContext.RequestAborted);
+                    if (access is null || access.Revoked)
+                    {
+                        context.Fail("This agent access is unavailable.");
+                        return;
+                    }
+
+                    context.HttpContext.Features.Set(Caller.Agent(access));
+                },
+                OnChallenge = context =>
+                {
+                    context.HandleResponse();
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    context.Response.Headers.WWWAuthenticate = Challenge(settings,
+                        context.AuthenticateFailure is null ? null : "invalid_token");
+                    return Task.CompletedTask;
+                },
+                OnForbidden = context =>
+                {
+                    context.Response.Headers.WWWAuthenticate = Challenge(settings, "insufficient_scope");
+                    return Task.CompletedTask;
+                },
+            };
+        });
+        services.AddAuthorizationBuilder().AddPolicy(Policy, policy => policy
+            .AddAuthenticationSchemes(Scheme)
+            .RequireAuthenticatedUser()
+            .RequireAssertion(context => context.User.FindAll("scope")
+                .SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .Contains(Scope, StringComparer.Ordinal)));
+    }
+
+    public static void MapMcpOAuthMetadata(this IEndpointRouteBuilder app, McpOAuthSettings settings)
+    {
+        app.MapGet(MetadataPath, (HttpContext http) =>
+        {
+            http.Response.Headers.AccessControlAllowOrigin = "*";
+            return Results.Json(new
+            {
+                resource = settings.Resource,
+                authorization_servers = new[] { settings.Issuer },
+                scopes_supported = new[] { Scope },
+                bearer_methods_supported = new[] { "header" },
+                resource_name = "personalaffe",
+            });
+        }).AllowAnonymous().ExcludeFromDescription();
+    }
+
+    private static string Challenge(McpOAuthSettings settings, string? error) =>
+        $"Bearer resource_metadata=\"{settings.MetadataUrl}\", scope=\"{Scope}\""
+        + (error is null ? "" : $", error=\"{error}\"");
+}

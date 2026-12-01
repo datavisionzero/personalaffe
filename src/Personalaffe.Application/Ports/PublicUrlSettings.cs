@@ -15,9 +15,8 @@ namespace Personalaffe.Application.Ports;
 /// operator had not set the variable.
 /// </para>
 /// <para>
-/// It is never used to build a link. An instance that is reached at two
-/// addresses is reached at two addresses, and a value here would make one of
-/// them wrong.
+/// When MCP is enabled this is also its canonical HTTPS origin for resource
+/// metadata and access-token audience validation.
 /// </para>
 /// </remarks>
 public sealed record PublicUrlSettings(Uri? Url)

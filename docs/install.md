@@ -188,8 +188,7 @@ says what it does not know, rather than guessing at it.
 MIT licensed. The weather tile, where it is switched on, is served by
 [Open-Meteo](https://open-meteo.com) — *Weather data by Open-Meteo.com*,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — and the API says so
-with every reading. `PERSONALAFFE_WEATHER=off` and nothing in this product opens
-a socket to anywhere.
+with every reading. `PERSONALAFFE_WEATHER=off` stops requests to the weather provider.
 
 [`SECURITY.md`](../SECURITY.md) says what the door is made of, what is in scope,
 and how to report something you find in it.

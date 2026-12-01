@@ -68,7 +68,8 @@ public static class Authentication
         services.AddSingleton<IAuthorizationHandler, OwnerHandler>();
 
         services.AddHttpContextAccessor();
-        services.AddScoped<ICallerIdentity, CallerIdentity>();
+        services.AddScoped<CallerIdentity>();
+        services.AddScoped<ICallerIdentity>(provider => provider.GetRequiredService<CallerIdentity>());
         services.AddSingleton<LoginThrottle>();
 
         return services;
@@ -155,8 +156,11 @@ public sealed class OwnerHandler(IHttpContextAccessor accessor) : AuthorizationH
 /// <summary>The port answered from the request: whoever the door admitted.</summary>
 public sealed class CallerIdentity(IHttpContextAccessor accessor) : ICallerIdentity
 {
+    // A tool call has its own scope and explicit private-bookmark visibility.
+    internal Caller? ToolCaller { get; set; }
+
     public Caller Caller =>
-        accessor.HttpContext?.Features.Get<Caller>()
+        ToolCaller ?? accessor.HttpContext?.Features.Get<Caller>()
         ?? throw new InvalidOperationException(
             "No authenticated caller on this request. Everything but the version, the two health checks "
             + "and the two setup operations is behind the door.");

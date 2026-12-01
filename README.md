@@ -94,6 +94,11 @@ favorites, folders, tags, a reading list, browser HTML transfer and reviewed
 duplicate cleanup. Private folders stay hidden until explicitly requested in
 the current tab or API/CLI invocation.
 
+Remote MCP clients can connect to `https://workspace.example.com/mcp` over
+Streamable HTTP. Sign in through the configured OAuth provider and call tools
+with the permissions of a named workspace agent. See
+[Connecting a remote MCP client](docs/operations.md#connecting-a-remote-mcp-client).
+
 ## Prerequisites
 
 Three toolchains and a Docker, and each is pinned in exactly one place so that
@@ -408,8 +413,7 @@ nothing more.
   there is no free arrangement, no widget store and no custom data (VISION §6.1).
 - **The weather is one request and can be switched off.** Open-Meteo, which
   needs no account and no key; what is sent is two coordinates and nothing about
-  who is asking. `PERSONALAFFE_WEATHER=off` and nothing in this product opens a
-  socket to anywhere.
+  who is asking. `PERSONALAFFE_WEATHER=off` stops weather requests.
 - **What is published is published by a tag, and by nothing else.**
   [`release.yml`](.github/workflows/release.yml) builds the image for
   `linux/amd64`, builds `pea` for macOS and Linux on AMD64, checksums every
