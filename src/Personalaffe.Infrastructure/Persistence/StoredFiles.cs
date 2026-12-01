@@ -24,6 +24,24 @@ namespace Personalaffe.Infrastructure.Persistence;
 /// </remarks>
 public sealed class StoredFiles(PersonalaffeDbContext context) : IStoredFiles
 {
+    public Task<T> DuringUploadAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken) =>
+        WithStorageLockAsync(work, shared: true, cancellationToken);
+
+    public Task<T> DuringTidyAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken) =>
+        WithStorageLockAsync(work, shared: false, cancellationToken);
+
+    private async Task<T> WithStorageLockAsync<T>(Func<Task<T>> work, bool shared, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        // Uploads can stream concurrently. Only an orphan sweep needs exclusive access.
+        await context.Database.ExecuteSqlRawAsync(
+            shared ? "SELECT pg_advisory_xact_lock_shared(741903863)" : "SELECT pg_advisory_xact_lock(741903863)",
+            cancellationToken);
+        var result = await work();
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
     public async Task<TheContents> ReadAsync(Guid? folder, CancellationToken cancellationToken)
     {
         var chain = Array.Empty<Folder>() as IReadOnlyList<Folder>;
@@ -51,8 +69,9 @@ public sealed class StoredFiles(PersonalaffeDbContext context) : IStoredFiles
         return new TheContents(chain, folders, files);
     }
 
-    public async Task<StoredFile?> FindFileAsync(Guid id, CancellationToken cancellationToken) =>
-        await context.Files.FirstOrDefaultAsync(file => file.Id == id, cancellationToken);
+    public async Task<StoredFile?> ReadFileEvenDeletedAsync(Guid id, CancellationToken cancellationToken) =>
+        await context.Files.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(file => file.Id == id, cancellationToken);
 
     public async Task<Folder?> FindFolderAsync(Guid id, CancellationToken cancellationToken) =>
         await context.Folders.FirstOrDefaultAsync(folder => folder.Id == id, cancellationToken);
@@ -67,6 +86,9 @@ public sealed class StoredFiles(PersonalaffeDbContext context) : IStoredFiles
 
     public async Task<long> StoredBytesAsync(CancellationToken cancellationToken) =>
         await context.Files.IgnoreQueryFilters().SumAsync(file => file.Size, cancellationToken);
+
+    public Task LockQuotaAsync(CancellationToken cancellationToken) =>
+        context.Database.ExecuteSqlRawAsync("LOCK TABLE files IN SHARE ROW EXCLUSIVE MODE", cancellationToken);
 
     public async Task<bool> NameIsTakenAsync(
         Guid? folder, string name, Guid? itself, CancellationToken cancellationToken)
@@ -129,7 +151,7 @@ public sealed class StoredFiles(PersonalaffeDbContext context) : IStoredFiles
     public async Task<IReadOnlySet<Guid>> StoredIdsAsync(CancellationToken cancellationToken) =>
         (await context.Files
             .IgnoreQueryFilters()
-            .Select(file => file.Id)
+            .Select(file => file.BytesId)
             .ToListAsync(cancellationToken))
         .ToHashSet();
 

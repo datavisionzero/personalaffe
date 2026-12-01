@@ -87,12 +87,13 @@ internal static class TheFiles
     internal static async Task<StoredFile> FileAsync(
         IStoredFiles files, RetentionSettings retention, Guid id, CancellationToken cancellationToken)
     {
-        var file = await files.FindFileEvenDeletedAsync(id, cancellationToken) ?? throw NoSuchFile(id);
+        return Live(await files.FindFileEvenDeletedAsync(id, cancellationToken), id, retention);
+    }
 
-        return file.IsDeleted()
+    internal static StoredFile Live(StoredFile? file, Guid id, RetentionSettings retention) =>
+        file is null ? throw NoSuchFile(id) : file.IsDeleted()
             ? throw file.Gone($"The file `{file.Name}`", retention.Trash)
             : file;
-    }
 
     /// <inheritdoc cref="FileAsync"/>
     internal static async Task<Folder> FolderAsync(

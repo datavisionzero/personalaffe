@@ -71,42 +71,28 @@ public sealed class LocalFileBytes : IFileBytes
         // are there" a moment rather than an interval. An upload killed while
         // it was still arriving leaves a `.part`, never a short file at the
         // address a row is about to point at.
-        File.Move(arriving, stored, overwrite: true);
+        File.Move(arriving, stored);
 
         return new BytesArrived(id, StorageAddress.Of(id), written);
     }
 
-    public Task<Stream> OpenAsync(Guid id, CancellationToken cancellationToken)
+    public Task<Stream?> TryOpenAsync(Guid id, CancellationToken cancellationToken)
     {
         var path = PathOf(StorageAddress.Of(id));
 
         try
         {
-            return Task.FromResult<Stream>(new FileStream(
+            return Task.FromResult<Stream?>(new FileStream(
                 path,
                 FileMode.Open,
                 FileAccess.Read,
-                FileShare.Read,
+                FileShare.Read | FileShare.Delete,
                 bufferSize: 64 * 1024,
                 FileOptions.Asynchronous | FileOptions.SequentialScan));
         }
         catch (Exception missing) when (missing is FileNotFoundException or DirectoryNotFoundException)
         {
-            // The row says there is a file and the volume says there is not.
-            // That is not the caller's mistake and there is nothing they can do
-            // about it, so they get `internal` and the operator gets the line
-            // that names the file — this is the failure the storage volume
-            // exists to prevent, and it should be loud.
-            logger.LogError(
-                missing,
-                "The file {Id} has a row and no bytes at {Address}. Its storage volume may not be the one it "
-                + "was stored on.",
-                id,
-                StorageAddress.Of(id));
-
-            throw new Refusal(
-                RefusalCode.Internal,
-                "This file's bytes are not on this instance's storage volume.");
+            return Task.FromResult<Stream?>(null);
         }
     }
 
@@ -119,9 +105,17 @@ public sealed class LocalFileBytes : IFileBytes
             return Task.FromResult(false);
         }
 
-        File.Delete(path);
-
-        return Task.FromResult(true);
+        try
+        {
+            File.Delete(path);
+            return Task.FromResult(true);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // The metadata change has already completed. The next sweep retries.
+            logger.LogWarning(failure, "Could not remove unreferenced bytes at {Address}.", StorageAddress.Of(id));
+            return Task.FromResult(false);
+        }
     }
 
     public Task<int> TidyAsync(
@@ -135,9 +129,8 @@ public sealed class LocalFileBytes : IFileBytes
             Path.Combine(root, StorageAddress.Incoming),
             olderThan,
             cancellationToken,
-            // Everything in here is by definition unfinished: a `.part` older
-            // than the margin is an upload whose connection went away.
-            _ => true);
+            path => Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out var id)
+                && AddressOf(path) == StorageAddress.Arriving(id));
 
         removed += Tidy(
             Path.Combine(root, StorageAddress.Files),

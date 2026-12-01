@@ -10,10 +10,8 @@ namespace Personalaffe.Infrastructure.Persistence.Configurations;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <strong>No column holds the address of the bytes.</strong> It is
-/// <c>StorageAddress.Of(id)</c> and is derived wherever it is wanted, because a
-/// stored path is a second thing that has to agree with the first — and the
-/// first is a primary key that cannot change.
+/// The byte object is selected by <c>bytes_id</c>. A replacement can write a
+/// new object before committing its metadata, while the public file id stays stable.
 /// </para>
 /// <para>
 /// <c>updated_at</c> is a concurrency token, as every guarded object's is, and
@@ -29,6 +27,7 @@ public sealed class StoredFileConfiguration : IEntityTypeConfiguration<StoredFil
 
         builder.HasKey(file => file.Id).HasName("pk_files");
         builder.Property(file => file.Id).HasColumnName("id");
+        builder.Property(file => file.BytesId).HasColumnName("bytes_id").IsRequired();
 
         builder.Property(file => file.Name)
             .HasColumnName("name")

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Personalaffe.Application.Ports;
 using Personalaffe.Domain.Files;
 
@@ -210,6 +211,42 @@ public sealed class FilesTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Concurrent_uploads_cannot_claim_the_same_remaining_space()
+    {
+        await using var area = await AFileArea.StartedAsync(postgres, Token, new Dictionary<string, string?>
+        {
+            [StorageSettings.MaxFileVariable] = "1",
+            [StorageSettings.MaxTotalVariable] = "1",
+        });
+        var content = new byte[StorageSettings.Mebibyte];
+        await using var context = AnInstance.ContextFor(area.Instance.ConnectionString);
+        await using var transaction = await context.Database.BeginTransactionAsync(Token);
+        await context.Database.ExecuteSqlRawAsync("LOCK TABLE files IN SHARE MODE", Token);
+
+        var first = area.UploadAsync("first.bin", content, null, Token);
+        var second = area.UploadAsync("second.bin", content, null, Token);
+
+        // Both uploads have observed a full MiB free and finished streaming
+        // when they reach the locked table. Release their commits together.
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        waiting.CancelAfter(TimeSpan.FromSeconds(15));
+        while (await context.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*)::int AS "Value" FROM pg_locks
+            WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            AND relation = 'files'::regclass AND NOT granted
+            """).SingleAsync(waiting.Token) < 2)
+        {
+            await Task.Delay(20, waiting.Token);
+        }
+
+        await transaction.CommitAsync(Token);
+        var responses = await Task.WhenAll(first, second);
+        Assert.Single(responses, response => response.Status == HttpStatusCode.Created);
+        Assert.Single(responses, response => response.Code == "out-of-space");
+        Assert.Single(area.OnTheVolume());
+    }
+
+    [Fact]
     public async Task Replacing_a_file_gives_back_the_room_it_was_using()
     {
         await using var area = await AFileArea.StartedAsync(
@@ -252,6 +289,36 @@ public sealed class FilesTests(PostgresFixture postgres)
 
         // One file, one set of bytes. Nothing is kept of what it replaced:
         // VISION §6.5 rules complex file versioning out of the MVP.
+        Assert.Single(area.OnTheVolume());
+
+        await area.DiscardFileAsync(stored.Id, replaced.Version, Token);
+        Assert.Equal(0, await area.TidyAsync(DateTimeOffset.UtcNow, Token));
+        var entry = (await area.TrashAsync(Token))["items"]!.AsArray().Single()!;
+        await area.RemoveForGoodAsync(stored.Id, Versions.Of(entry), Token);
+        Assert.Empty(area.OnTheVolume());
+    }
+
+    [Fact]
+    public async Task A_replacement_rejected_at_commit_keeps_the_previous_bytes()
+    {
+        await using var area = await AFileArea.StartedAsync(postgres, Token);
+        var stored = await area.UploadAsync("original.bin", Bytes, null, Token);
+        await using var context = AnInstance.ContextFor(area.Instance.ConnectionString);
+
+        // Skip the UPDATE after the upload arrives. Zero affected rows is the
+        // same database result as a competing writer winning the version check.
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE FUNCTION skip_update() RETURNS trigger LANGUAGE plpgsql AS
+            $$ BEGIN RETURN NULL; END $$;
+            CREATE TRIGGER skip_update BEFORE UPDATE ON files
+            FOR EACH ROW EXECUTE FUNCTION skip_update();
+            """, Token);
+
+        var refused = await area.ReplaceAsync(stored.Id, "wrong bytes"u8.ToArray(), stored.Version, Token);
+        Assert.Equal("stale", refused.Code);
+        var (status, content, _, _) = await area.DownloadAsync(stored.Id, Token);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(Bytes, content);
         Assert.Single(area.OnTheVolume());
     }
 

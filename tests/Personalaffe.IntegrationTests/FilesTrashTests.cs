@@ -363,8 +363,9 @@ public sealed class FilesTrashTests(PostgresFixture postgres)
 
         // And something an operator put there, which is not ours to remove.
         var theirs = Path.Combine(area.Root, StorageAddress.Files, "a note from the operator.txt");
+        var otherPart = Path.Combine(area.Root, StorageAddress.Incoming, "operator.part");
 
-        foreach (var path in (string[])[orphanPath, partPath, theirs])
+        foreach (var path in (string[])[orphanPath, partPath, theirs, otherPart])
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllBytesAsync(path, Bytes, Token);
@@ -379,6 +380,7 @@ public sealed class FilesTrashTests(PostgresFixture postgres)
 
         // The owner's file, and the operator's, are both still there.
         Assert.True(File.Exists(theirs));
+        Assert.True(File.Exists(otherPart));
         Assert.Contains(StorageAddress.Of(stored.Id), area.OnTheVolume());
     }
 

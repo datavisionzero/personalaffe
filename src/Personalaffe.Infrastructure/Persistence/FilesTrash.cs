@@ -234,7 +234,7 @@ public sealed class FilesTrash(
 
         foreach (var file in files)
         {
-            await bytes.RemoveAsync(file.Id, cancellationToken);
+            await bytes.RemoveAsync(file.BytesId, cancellationToken);
         }
 
         return files.Count + folders.Count;

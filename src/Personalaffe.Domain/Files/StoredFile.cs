@@ -50,6 +50,9 @@ public sealed class StoredFile : IRecoverable
     /// <summary>Made at the first upload, and never again.</summary>
     public Guid Id { get; private init; }
 
+    /// <summary>The immutable byte object selected by the last committed upload.</summary>
+    public Guid BytesId { get; private set; }
+
     /// <summary>What the owner called it (<see cref="FileName"/>).</summary>
     public string Name { get; private set; } = string.Empty;
 
@@ -72,7 +75,7 @@ public sealed class StoredFile : IRecoverable
     public Actor? DeletedBy { get; set; }
 
     /// <summary>Where the bytes are, relative to the storage root.</summary>
-    public string Address => StorageAddress.Of(Id);
+    public string Address => StorageAddress.Of(BytesId);
 
     /// <summary>The version a guarded write has to be holding.</summary>
     public ContentVersion Version => ContentVersion.Of(UpdatedAt);
@@ -90,6 +93,7 @@ public sealed class StoredFile : IRecoverable
         Guid id, string? name, Guid? folder, long size, string? mediaType, DateTimeOffset now) => new()
     {
         Id = id,
+        BytesId = id,
         Name = FileName.Accepted(name),
         FolderId = folder,
         Size = Sized(size),
@@ -130,9 +134,10 @@ public sealed class StoredFile : IRecoverable
     /// answers with the new bytes, which is the point of the link being to the
     /// id.
     /// </remarks>
-    public void Replace(long size, string? mediaType, DateTimeOffset now)
+    public void Replace(Guid bytesId, long size, string? mediaType, DateTimeOffset now)
     {
         Size = Sized(size);
+        BytesId = bytesId;
         MediaType = AcceptedMediaType(mediaType);
         UpdatedAt = now;
     }

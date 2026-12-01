@@ -30,6 +30,12 @@ public sealed record TheContents(
 /// </remarks>
 public interface IStoredFiles
 {
+    /// <summary>Keeps orphan collection outside the interval between writing bytes and committing their row.</summary>
+    Task<T> DuringUploadAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken);
+
+    /// <summary>Holds off uploads until the sweep finishes checking and removing unreferenced bytes.</summary>
+    Task<T> DuringTidyAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken);
+
     /// <summary>
     /// What is in <paramref name="folder"/> — the root where that is nothing —
     /// and the chain from the root down to it.
@@ -41,8 +47,8 @@ public interface IStoredFiles
     /// </remarks>
     Task<TheContents> ReadAsync(Guid? folder, CancellationToken cancellationToken);
 
-    /// <summary>One file, or nothing at that id. Deleted ones are not found.</summary>
-    Task<StoredFile?> FindFileAsync(Guid id, CancellationToken cancellationToken);
+    /// <summary>A fresh metadata snapshot for a download. Includes deleted files.</summary>
+    Task<StoredFile?> ReadFileEvenDeletedAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>One folder, or nothing at that id. Deleted ones are not found.</summary>
     Task<Folder?> FindFolderAsync(Guid id, CancellationToken cancellationToken);
@@ -67,6 +73,9 @@ public interface IStoredFiles
     /// could not restore what they deleted.
     /// </remarks>
     Task<long> StoredBytesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Serializes the final quota check with file writes until the current upload commits.</summary>
+    Task LockQuotaAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// Whether something in <paramref name="folder"/> is already called
@@ -99,7 +108,7 @@ public interface IStoredFiles
     Task<IReadOnlyList<Folder>> SubtreeAsync(Guid folder, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Every file id this application still has, the Trash included.
+    /// Every byte object this application still references, the Trash included.
     /// </summary>
     /// <remarks>
     /// What the tidy-up compares the volume against. Deleted rows are in it:

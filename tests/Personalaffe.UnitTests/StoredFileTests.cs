@@ -54,9 +54,11 @@ public sealed class StoredFileTests
     {
         var file = StoredFile.Stored(Guid.CreateVersion7(Now), "plan.md", null, 12, "text/markdown", Now);
 
-        file.Replace(4096, "application/pdf", Later);
+        var replacement = Guid.NewGuid();
+        file.Replace(replacement, 4096, "application/pdf", Later);
 
         Assert.Equal(4096, file.Size);
+        Assert.Equal(StorageAddress.Of(replacement), file.Address);
         Assert.Equal("application/pdf", file.MediaType);
         Assert.Equal("plan.md", file.Name);
         Assert.Equal(Later, file.UpdatedAt);
