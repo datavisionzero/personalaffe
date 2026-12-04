@@ -147,7 +147,7 @@ function TheChoices({ appearance, again }: { appearance: Appearance; again: () =
           hint={
             <>
               At most {titleMaxLength} characters, on one line. Plain text: it is written out as you
-              typed it and is never read as Markdown. Leave it empty to go back to {productName}.{" "}
+              typed it and is never read as Markdown. Leave it empty to show “unnamed instance” at sign-in.{" "}
               <strong className="font-medium">
                 Whoever can reach this instance can read the name you choose
               </strong>{" "}
@@ -226,9 +226,7 @@ function TheChoices({ appearance, again }: { appearance: Appearance; again: () =
 function Explanation() {
   return (
     <p className="text-muted-foreground max-w-prose text-sm text-balance">
-      A name and a mark of your own, so that one of these is told from another at a glance — in the
-      sidebar, in the browser tab and at the sign-in screen. It names this installation and not the
-      software.
+      Choose the name shown at sign-in and the mark shown in your workspace.
     </p>
   );
 }

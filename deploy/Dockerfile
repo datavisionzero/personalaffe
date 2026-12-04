@@ -39,6 +39,7 @@ COPY src/Personalaffe.Api/Personalaffe.Api.csproj src/Personalaffe.Api/
 RUN dotnet restore src/Personalaffe.Api/Personalaffe.Api.csproj
 
 COPY docs/api/openapi.json docs/api/openapi.json
+COPY .agents/skills/personalaffe-long-term-memory/SKILL.md .agents/skills/personalaffe-long-term-memory/
 COPY src/Personalaffe.Domain/ src/Personalaffe.Domain/
 COPY src/Personalaffe.Application/ src/Personalaffe.Application/
 COPY src/Personalaffe.Infrastructure/ src/Personalaffe.Infrastructure/

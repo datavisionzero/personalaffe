@@ -5,6 +5,7 @@ using Personalaffe.Application.Acts.Bookmarks;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ModelContextProtocol.Extensions.Skills;
 using ModelContextProtocol.Protocol;
 using Personalaffe.Api.Hosting;
 using Personalaffe.Api.Http;
@@ -270,10 +271,13 @@ if (mcp is not null)
     {
         builder.Services.AddDataProtection();
     }
-    builder.Services.AddMcpServer(options =>
+    var mcpServer = builder.Services.AddMcpServer(options =>
         options.ServerInfo = new Implementation { Name = "personalaffe", Version = InstanceVersion.Value })
         .WithHttpTransport()
         .WithPersonalaffeTools();
+#pragma warning disable MCPEXP005 // The SDK marks the MCP Skills extension as experimental.
+    mcpServer.WithSkillFromDirectory(Path.Combine(AppContext.BaseDirectory, "Skills", "personalaffe-long-term-memory"));
+#pragma warning restore MCPEXP005
 }
 
 // Order is start order, and both run before anything is served, so that an

@@ -317,7 +317,7 @@ jobs:
             cat <<NOTES
           ## Agent skill
 
-          Extract the attached \`personalaffe-long-term-memory.tar.gz\` in your agent’s skills directory.
+          Compatible MCP clients discover this skill on the workspace MCP server. For local installation, extract the attached \`personalaffe-long-term-memory.tar.gz\` in your agent’s skills directory.
           [Capture and recall examples](https://github.com/${{ github.repository }}/blob/${GITHUB_REF_NAME}/docs/long-term-memory.md).
 
           ## Installing it

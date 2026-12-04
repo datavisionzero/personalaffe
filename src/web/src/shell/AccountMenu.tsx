@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Me } from "@/session/useSession";
+import { useInstance } from "./useInstance";
 import { Keys } from "./ShortcutsDialog";
 
 /**
@@ -43,6 +44,7 @@ export function AccountMenu({
 }) {
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
+  const { instance } = useInstance();
 
   // The owner signs in with an address; an agent has a name instead. One of the
   // two is always there (`docs/api.md`, `GET /api/me`).
@@ -73,6 +75,9 @@ export function AccountMenu({
             <div className="text-muted-foreground text-xs">
               {me.kind === "owner" ? "the owner" : "agent access"}
             </div>
+            {instance.state === "answered" && (
+              <div className="text-muted-foreground text-xs">Version {instance.version}</div>
+            )}
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

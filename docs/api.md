@@ -714,7 +714,8 @@ somebody else's, knows at a glance which one they are typing into.
 line. Nothing renders it as Markdown or as HTML and nothing assembles it into a
 `data:` URI, so a title containing `<script>` is a title containing `<script>`
 — in the sidebar, in the browser tab and in `pea status`. `null` is an instance
-nobody has named, which means the product name.
+nobody has named. The sign-in screen shows `unnamed instance` in that case.
+The signed-in workspace uses the product name as its fallback.
 
 **`colour` is one of seven words** — `violet`, `blue`, `teal`, `green`, `amber`,
 `red`, `pink` — and `shape` is one of two: `square`, a square with rounded
