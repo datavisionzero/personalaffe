@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using ModelContextProtocol.Client;
+using ModelContextProtocol.Extensions.Skills;
 using ModelContextProtocol.Protocol;
 using Personalaffe.Domain;
 
@@ -76,6 +77,17 @@ public sealed class McpTransportTests(PostgresFixture postgres)
             TransportMode = HttpTransportMode.StreamableHttp,
         }, http);
         await using var mcp = await McpClient.CreateAsync(transport, cancellationToken: ct);
+#pragma warning disable MCPEXP005 // Exercise the same Skills extension a remote client discovers.
+        Assert.True(mcp.ServerCapabilities.SupportsSkills());
+        var listed = Assert.Single(await mcp.ListSkillsAsync(cancellationToken: ct));
+        Assert.Equal("skill://personalaffe-long-term-memory/SKILL.md", listed.Uri);
+        var skill = await mcp.GetSkillAsync(listed.Uri, cancellationToken: ct);
+        var contents = await mcp.ReadSkillResourceAsync(skill, skill.Uri, cancellationToken: ct);
+        var instructions = Assert.IsType<TextResourceContents>(Assert.Single(contents.Contents));
+        Assert.Contains("name: personalaffe-long-term-memory", instructions.Text);
+        Assert.Contains("search_memories", instructions.Text);
+#pragma warning restore MCPEXP005
+
         var capture = await mcp.CallToolAsync("create_memory", new Dictionary<string, object?>
         {
             ["body"] = new { key = "workspace/language", title = "Language", body = "Write manuals in German.",

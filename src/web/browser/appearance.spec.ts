@@ -57,6 +57,8 @@ test.describe("the instance says whose it is", () => {
 
     await expect(fresh.getByRole("heading", { name })).toBeVisible();
     await expect(fresh).toHaveTitle(name);
+    await expect(fresh.getByTestId("mark")).toHaveCount(0);
+    await expect(fresh.locator('link[rel="icon"]')).toHaveAttribute("href", "data:,");
 
     // And that is the whole of what it gives away.
     const me = await fresh.request.get("/api/me");

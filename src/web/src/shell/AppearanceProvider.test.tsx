@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { anInstance, refused, theAppearance } from "@/shared/anInstance";
 import { AppearanceProvider } from "./AppearanceProvider";
+import { useBrowserTab } from "./useBrowserTab";
 import { useAppearance } from "./useAppearance";
 import { faviconOf } from "./theMark";
 
 /** What every screen actually reads out of the provider. */
 function Says() {
+  useBrowserTab(true);
   const { name, known, appearance } = useAppearance();
 
   return (
@@ -26,12 +28,13 @@ const shipped =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6ee1'/%3E%3C/svg%3E";
 
 function asTheDocumentShips() {
-  document.title = "personalaffe";
+  document.title = "";
   document.head.querySelector('link[rel="icon"]')?.remove();
 
   const link = document.createElement("link");
   link.rel = "icon";
-  link.setAttribute("href", shipped);
+  link.href = "data:,";
+  link.dataset.workspaceIcon = shipped;
   document.head.append(link);
 }
 
@@ -99,7 +102,7 @@ describe("what this instance is called", () => {
     expect(document.documentElement.getAttribute("style")).toBeNull();
   });
 
-  it("leaves the icon the document shipped with exactly where it is", async () => {
+  it("uses the default workspace icon after sign-in", async () => {
     asTheDocumentShips();
     anInstance({ "GET /api/appearance": theAppearance({ title: "Haus" }) });
 
@@ -109,13 +112,7 @@ describe("what this instance is called", () => {
       </AppearanceProvider>,
     );
 
-    await screen.findByText(/known: Haus/);
-
-    // A title alone changes no icon — the favicon carries no letters — and the
-    // default colour and shape are the ones already in `index.html`. Replacing
-    // it with a generated one that is meant to look the same is how you find
-    // out that it does not.
-    expect(icon()).toBe(shipped);
+    await waitFor(() => expect(icon()).toBe(shipped));
   });
 
   it("draws the icon itself once the mark is the owner's own", async () => {
@@ -162,8 +159,8 @@ describe("what this instance is called", () => {
 
     unmount();
 
-    expect(document.title).toBe("personalaffe");
-    expect(icon()).toBe(shipped);
+    expect(document.title).toBe("");
+    expect(icon()).toBe("data:,");
     expect(document.documentElement.dataset.markColour).toBeUndefined();
   });
 });

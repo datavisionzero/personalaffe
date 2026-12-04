@@ -10,8 +10,8 @@ import { InactivityLock } from "@/session/InactivityLock";
 import { useSession, type Session } from "@/session/useSession";
 import { Shell } from "@/shell/Shell";
 import { useAppearance } from "@/shell/useAppearance";
-import { Mark } from "@/shell/Mark";
-import { useInstance } from "@/shell/useInstance";
+import { unnamedInstance } from "@/shell/theMark";
+import { useBrowserTab } from "@/shell/useBrowserTab";
 
 /**
  * The frame, and the frame is the door and what is behind it.
@@ -27,6 +27,8 @@ import { useInstance } from "@/shell/useInstance";
  */
 export function App() {
   const { session, ask, signedIn, signedOut, unlocked } = useSession();
+
+  useBrowserTab(session.state === "signed-in");
 
   async function signOut() {
     const answer = await api.DELETE("/api/session");
@@ -165,26 +167,13 @@ function Authenticated({
  * (`docs/api.md`, The appearance).
  */
 function Frame({ children }: { children: React.ReactNode }) {
-  const { instance } = useInstance();
-  const { appearance, name, known } = useAppearance();
+  const { appearance, known } = useAppearance();
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-8 px-5 py-12">
       <header className="flex flex-col gap-2">
-        <h1 className="flex min-h-9 items-center gap-2.5 text-3xl font-semibold tracking-tight">
-          {/* Its space is held rather than filled with the product name, for
-              the reason the sidebar holds its own. */}
-          {known && (
-            <>
-              <Mark
-                colour={appearance.colour}
-                shape={appearance.shape}
-                title={appearance.title}
-                className="size-7 text-sm"
-              />
-              <span className="min-w-0 break-words">{name}</span>
-            </>
-          )}
+        <h1 className="min-h-9 break-words text-3xl font-semibold tracking-tight">
+          {known && (appearance.title ?? unnamedInstance)}
         </h1>
         <p className="text-muted-foreground text-balance">
           A private workspace belonging to one person.
@@ -192,15 +181,6 @@ function Frame({ children }: { children: React.ReactNode }) {
       </header>
 
       {children}
-
-      <footer className="text-muted-foreground text-sm">
-        {instance.state === "answered" && (
-          <span>
-            This instance is version{" "}
-            <span className="text-brand font-mono">{instance.version}</span>.
-          </span>
-        )}
-      </footer>
     </main>
   );
 }

@@ -14,6 +14,7 @@ src/Personalaffe.Api/wwwroot/
 src/cli/
 .github/
 *.md
+!.agents/skills/personalaffe-long-term-memory/SKILL.md
 
 # The development connection string. It names a database nobody else can reach
 # and a password everybody can read, and neither belongs in an image.

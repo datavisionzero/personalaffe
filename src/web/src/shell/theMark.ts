@@ -9,6 +9,7 @@ export const defaultShape: MarkShape = "square";
 
 /** What this instance is called when nobody has called it anything. */
 export const productName = "personalaffe";
+export const unnamedInstance = "unnamed instance";
 
 /**
  * Up to two letters taken from a title, for the middle of the mark.

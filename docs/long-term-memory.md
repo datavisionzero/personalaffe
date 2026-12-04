@@ -4,7 +4,11 @@ Long Term Memory stores durable facts, preferences and decisions across agent co
 
 ## Using the skill
 
-Use the [repository skill](../.agents/skills/personalaffe-long-term-memory/SKILL.md) in a client that discovers project skills, or copy the entire `personalaffe-long-term-memory` directory into your client's skill directory. You can also download the skill archive attached to the GitHub release. The signal phrase is **long term memory**. For CLI access, follow the [pea setup guide](cli.md). For MCP access, follow the [connection guide](operations.md#connecting-a-remote-mcp-client). In Settings, check that the application is enabled and give the agent read or read/write access in Settings → Agent access.
+Connect a client that supports the MCP Skills extension to [the workspace MCP server](operations.md#connecting-a-remote-mcp-client). The client can discover `personalaffe-long-term-memory` through `skills/list`, retrieve its manifest through `skills/get`, and read its instructions through `resources/read`.
+
+Clients with local skill discovery can use the [repository skill](../.agents/skills/personalaffe-long-term-memory/SKILL.md) or install the skill archive attached to the GitHub release. For CLI access, follow the [pea setup guide](cli.md).
+
+In Settings, enable Long Term Memory and give the agent read or read/write access under Agent access. Ask the agent to use **long term memory**.
 
 | Ask the agent | Expected result |
 | --- | --- |
