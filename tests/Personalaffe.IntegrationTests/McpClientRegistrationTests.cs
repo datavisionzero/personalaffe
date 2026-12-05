@@ -18,6 +18,29 @@ namespace Personalaffe.IntegrationTests;
 public sealed class McpClientRegistrationTests(PostgresFixture postgres)
 {
     [Theory]
+    [InlineData(null, "none", true)]
+    [InlineData("none", "private_key_jwt", false)]
+    [InlineData("private_key_jwt", null, false)]
+    [InlineData(null, null, false)]
+    public async Task Published_methods_take_precedence_over_the_legacy_preference(
+        string? preference, string? supportedMethod, bool accepted)
+    {
+        await using var instance = await AnInstance.StartedWithAsync(postgres, services =>
+            services.AddHttpClient(nameof(OAuthClients)).ConfigurePrimaryHttpMessageHandler(() =>
+                new PublishedClientMetadata(metadata =>
+                {
+                    if (preference is null) metadata.Remove("token_endpoint_auth_method");
+                    else metadata["token_endpoint_auth_method"] = preference;
+                    if (supportedMethod is null) metadata.Remove("token_endpoint_auth_methods_supported");
+                    else metadata["token_endpoint_auth_methods_supported"] = new[] { supportedMethod };
+                })), new Dictionary<string, string?> { [PublicUrlSettings.Variable] = "https://workspace.example" });
+        await using var scope = instance.Services.CreateAsyncScope();
+        var clients = scope.ServiceProvider.GetRequiredService<OAuthClients>();
+        var client = await clients.ResolveAsync(PublishedClientMetadata.ChatGpt, TestContext.Current.CancellationToken);
+        Assert.Equal(accepted ? "none" : null, client?.AuthMethod);
+    }
+
+    [Theory]
     [InlineData("client_secret_basic")]
     [InlineData("client_secret_post")]
     public async Task Dynamic_client_secret_is_required_for_exchange_and_revocation(string method)

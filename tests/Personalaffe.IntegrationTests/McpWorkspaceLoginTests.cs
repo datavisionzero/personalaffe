@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using Personalaffe.Api.Http;
 using Personalaffe.Application.Ports;
@@ -15,13 +16,19 @@ namespace Personalaffe.IntegrationTests;
 [Collection(nameof(PostgresCollection))]
 public sealed class McpWorkspaceLoginTests(PostgresFixture postgres)
 {
-    [Fact]
-    public async Task Workspace_login_grants_a_remote_client_access_until_the_owner_revokes_it()
+    [Theory]
+    [InlineData(null, PublishedClientMetadata.NativeCallback)]
+    [InlineData(PublishedClientMetadata.ChatGpt, PublishedClientMetadata.ChatGptCallback)]
+    [InlineData(PublishedClientMetadata.Claude, PublishedClientMetadata.ClaudeCallback)]
+    [InlineData(PublishedClientMetadata.Codex, PublishedClientMetadata.NativeCallback)]
+    [InlineData(PublishedClientMetadata.ClaudeCode, PublishedClientMetadata.NativeCallback)]
+    public async Task Workspace_login_grants_a_remote_client_access_until_the_owner_revokes_it(string? client, string callback)
     {
         const string origin = "https://workspace.example";
-        const string callback = "http://127.0.0.1:49153/callback";
         var ct = TestContext.Current.CancellationToken;
-        await using var instance = AnInstance.Configured(await postgres.CreateDatabaseAsync(),
+        await using var instance = await AnInstance.StartedWithAsync(postgres,
+            services => services.AddHttpClient(nameof(OAuthClients))
+                .ConfigurePrimaryHttpMessageHandler(() => new PublishedClientMetadata()),
             new Dictionary<string, string?> { [PublicUrlSettings.Variable] = origin });
         var options = new WebApplicationFactoryClientOptions { BaseAddress = new Uri(origin), AllowAutoRedirect = false };
         using var remote = instance.CreateClient(options);
@@ -35,10 +42,13 @@ public sealed class McpWorkspaceLoginTests(PostgresFixture postgres)
         var metadata = await remote.GetFromJsonAsync<JsonElement>(McpOAuth.MetadataPath, ct);
         Assert.Equal(origin, metadata.GetProperty("authorization_servers")[0].GetString());
         var issuer = await remote.GetFromJsonAsync<JsonElement>("/.well-known/oauth-authorization-server", ct);
-        using var registration = await remote.PostAsJsonAsync(issuer.GetProperty("registration_endpoint").GetString(),
-            new { client_name = "My MCP client", redirect_uris = new[] { callback }, token_endpoint_auth_method = "none" }, ct);
-        registration.EnsureSuccessStatusCode();
-        var client = (await registration.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("client_id").GetString()!;
+        if (client is null)
+        {
+            using var registration = await remote.PostAsJsonAsync(issuer.GetProperty("registration_endpoint").GetString(),
+                new { client_name = "My MCP client", redirect_uris = new[] { callback }, token_endpoint_auth_method = "none" }, ct);
+            registration.EnsureSuccessStatusCode();
+            client = (await registration.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("client_id").GetString()!;
+        }
         var verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var request = QueryHelpers.AddQueryString(issuer.GetProperty("authorization_endpoint").GetString()!,
             new Dictionary<string, string?>

@@ -51,6 +51,7 @@ public sealed class OAuthClients(McpGrantStore store, IHttpClientFactory clients
     [
         "https://claude.ai/oauth/mcp-oauth-client-metadata",
         "https://claude.ai/oauth/claude-code-client-metadata",
+        "https://chatgpt.com/oauth/client.json",
         "https://chatgpt.com/oauth/codex/client.json",
     ];
 
@@ -69,7 +70,7 @@ public sealed class OAuthClients(McpGrantStore store, IHttpClientFactory clients
                 var metadata = doc.RootElement;
                 if (metadata.ValueKind != JsonValueKind.Object
                     || metadata.GetProperty("client_id").GetString() != clientId
-                    || metadata.GetProperty("token_endpoint_auth_method").GetString() != "none"
+                    || !SupportsPublicClient(metadata)
                     || !Supports(metadata, "grant_types", "authorization_code")
                     || !Supports(metadata, "response_types", "code")) return null;
                 var name = metadata.GetProperty("client_name").GetString();
@@ -89,6 +90,18 @@ public sealed class OAuthClients(McpGrantStore store, IHttpClientFactory clients
         if (clientId.Length is 0 or > 128 || clientId.Contains('/')) return null;
         var row = await store.FindClientAsync(clientId, ct);
         return row is null ? null : new OAuthClient(row.ClientId, row.ClientName, row.RedirectUris, row.AuthMethod, row.SecretHash);
+    }
+
+    private static bool SupportsPublicClient(JsonElement metadata)
+    {
+        // The list declares capabilities. The legacy singular field can name a different preference.
+        if (metadata.TryGetProperty("token_endpoint_auth_methods_supported", out var methods))
+            return methods.ValueKind == JsonValueKind.Array
+                && methods.EnumerateArray().All(value => value.ValueKind == JsonValueKind.String)
+                && methods.EnumerateArray().Any(value => value.ValueEquals("none"));
+
+        return metadata.TryGetProperty("token_endpoint_auth_method", out var method)
+            && method.ValueKind == JsonValueKind.String && method.ValueEquals("none");
     }
 
     private static bool Supports(JsonElement metadata, string property, string required) =>
