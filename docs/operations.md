@@ -268,7 +268,8 @@ Enter the same URL, including `/mcp`, in each client:
 
 | Client | Connect |
 | --- | --- |
-| Claude Desktop | Open **Customize → Connectors → Add → Custom → Web**, enter `https://workspace.example.com/mcp`, and choose **Sign in now**. Claude’s cloud must be able to reach the address over HTTPS on port 443. |
+| ChatGPT (web) | Add a custom MCP server in developer mode. Enter `https://workspace.example.com/mcp`, choose OAuth and select Client ID Metadata Document (CIMD) if prompted. Leave the client ID and secret empty. Create the plugin and connect it. |
+| Claude (web or Desktop) | Add a custom web connector for `https://workspace.example.com/mcp`. Choose **OAuth** and **Claude’s OAuth client (CIMD)**, then connect. Claude’s cloud must be able to reach the address over HTTPS on port 443. |
 | Claude Code | Run `claude mcp add --transport http personalaffe https://workspace.example.com/mcp`. Then run `claude mcp login personalaffe` or authenticate from `/mcp`. |
 | Codex | Run `codex mcp add personalaffe --url https://workspace.example.com/mcp`. Follow the browser prompt. To authenticate again, run `codex mcp login personalaffe`. |
 
@@ -281,7 +282,12 @@ connection, call `read_me`.
 A client discovers the issuer through
 `/.well-known/oauth-protected-resource/mcp`. The built-in issuer publishes its
 configuration at `/.well-known/oauth-authorization-server` and uses
-Authorization Code with PKCE S256.
+Authorization Code with PKCE S256. For the four clients above it reads the
+vendor’s published client metadata and checks the requested callback against
+that document. The token exchange uses the public-client method (`none`).
+Other clients can use dynamic registration at the advertised registration
+endpoint with `none`, `client_secret_basic` or `client_secret_post`.
+[ChatGPT connector authentication](https://developers.openai.com/plugins/build/auth) ·
 [Claude Desktop connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
 **Upgrading from v0.7.0.** Existing installations with all three external

@@ -191,6 +191,8 @@ public static class OAuthServerEndpoints
 
     private static async Task<OAuthClient?> AuthenticateAsync(HttpRequest request, IFormCollection form, OAuthClients clients, CancellationToken ct)
     {
+        // A signed assertion requests a different authentication method from a public-client exchange.
+        if (form.ContainsKey("client_assertion") || form.ContainsKey("client_assertion_type")) return null;
         var clientId = form["client_id"].ToString();
         string? secret = form.TryGetValue("client_secret", out var supplied) ? supplied.ToString() : null;
         var method = secret is null ? "none" : "client_secret_post";
