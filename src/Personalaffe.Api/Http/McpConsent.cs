@@ -58,14 +58,13 @@ public static class McpConsent
                 return Error("invalid_request");
             }
 
-            if (query.TryGetValue("resource", out var resource) && resource != settings.Resource)
+            // The MCP endpoint, unless the request names the REST API by resource or scope.
+            if (!settings.TryResolve(
+                    query.TryGetValue("resource", out var named) ? named.ToString() : null,
+                    query.TryGetValue("scope", out var scope) ? scope.ToString() : null,
+                    fallback: settings.Resource, out var resource, out var refusal))
             {
-                return Error("invalid_target");
-            }
-
-            if (query.TryGetValue("scope", out var scope) && scope != McpOAuth.Scope)
-            {
-                return Error("invalid_scope");
+                return Error(refusal!);
             }
 
             var challenge = query["code_challenge"].ToString();
@@ -75,7 +74,7 @@ public static class McpConsent
                 return Error("invalid_request");
             }
 
-            var request = new AuthorizationRequest(clientId, client.Name, redirect, challenge, state, settings.Resource);
+            var request = new AuthorizationRequest(clientId, client.Name, redirect, challenge, state, resource!);
             var ticket = protector.Protect(JsonSerializer.Serialize(request), TimeSpan.FromMinutes(10));
             return Results.LocalRedirect("/connect/mcp#request=" + ticket);
         }).AllowAnonymous();
@@ -83,8 +82,12 @@ public static class McpConsent
         group.MapGet("/consent", (string request) =>
         {
             var pending = Read(protector, request);
-            return pending is null ? Invalid("This connection request expired. Start again from the MCP client.")
-                : Results.Ok(new { pending.ClientName, pending.ClientId, pending.RedirectUri });
+            return pending is null ? Invalid(Expired)
+                : Results.Ok(new
+                {
+                    pending.ClientName, pending.ClientId, pending.RedirectUri, pending.Resource,
+                    Kind = McpGrantStore.IsApi(pending.Resource) ? "app" : "mcp",
+                });
         }).RequireAuthorization(Authentication.OwnerPolicy);
 
         group.MapPost("/consent", async (Decision decision, McpGrantStore grants, CancellationToken ct) =>
@@ -92,7 +95,7 @@ public static class McpConsent
             var pending = Read(protector, decision.Request);
             if (pending is null)
             {
-                return Invalid("This connection request expired. Start again from the MCP client.");
+                return Invalid(Expired);
             }
 
             if (decision.Allow is null || (decision.Allow.Value && decision.Permissions is null))
@@ -108,6 +111,8 @@ public static class McpConsent
             return Results.Ok(new { RedirectTo = redirect });
         }).RequireAuthorization(Authentication.OwnerPolicy);
     }
+
+    private const string Expired = "This connection request expired. Start again from the app or client that asked for access.";
 
     private static AuthorizationRequest? Read(ITimeLimitedDataProtector protector, string? ticket)
     {
@@ -126,6 +131,9 @@ public static class McpConsent
         }
     }
 
+    // The redirect may be a native app's private-use scheme. The consent screen goes
+    // there with location.replace, which no CSP directive governs (form-action covers
+    // form submissions only), and /oauth/authorize answers errors with a plain 302.
     private static string Callback(string redirect, string issuer, string? state, string key, string value)
     {
         var parameters = new Dictionary<string, string?> { [key] = value, ["iss"] = issuer, ["state"] = state };

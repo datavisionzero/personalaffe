@@ -43,6 +43,9 @@ services:
       PERSONALAFFE_MCP_ISSUER: "${PERSONALAFFE_MCP_ISSUER:-}"
       PERSONALAFFE_MCP_SUBJECT: "${PERSONALAFFE_MCP_SUBJECT:-}"
       PERSONALAFFE_MCP_AGENT_ID: "${PERSONALAFFE_MCP_AGENT_ID:-}"
+      # How long an app signed in through the built-in issuer stays signed in
+      # without being used, in whole days. Empty means the default, ninety.
+      PERSONALAFFE_APP_SIGN_IN_DAYS: "${PERSONALAFFE_APP_SIGN_IN_DAYS:-}"
       PERSONALAFFE_LOG_LEVEL: "${PERSONALAFFE_LOG_LEVEL:-Information}"
       # How long deleted lasting content stays recoverable, in whole days. Empty
       # means the instance's own default, thirty (docs/operations.md). The

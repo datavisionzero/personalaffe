@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, Refused } from "@/shared/Form";
 import { AgentPermissions } from "@/agents/AgentPermissions";
+import { PairingCode } from "@/agents/PairingCode";
 import { refusal } from "@/session/useSession";
 
 type Agent = Schemas["AgentResponse"];
@@ -153,6 +154,7 @@ function Token({
       <code className="border-border bg-muted rounded-md border px-3 py-2 font-mono text-sm break-all">
         {issued.token}
       </code>
+      <PairingCode url={location.origin} token={issued.token} />
       <div>
         <Button type="button" variant="outline" onClick={onDone}>
           I have it

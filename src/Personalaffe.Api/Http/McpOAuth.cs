@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using Personalaffe.Application.Ports;
 using Personalaffe.Domain;
+using Personalaffe.Infrastructure.Persistence;
 
 namespace Personalaffe.Api.Http;
 
@@ -16,6 +17,48 @@ public sealed record McpOAuthSettings(string Origin, string Issuer, string? Subj
     public bool Integrated => AgentId is null;
     public string Resource => Origin + "/mcp";
     public string MetadataUrl => Origin + McpOAuth.MetadataPath;
+
+    /// <summary>The REST API as an OAuth resource. Only the built-in issuer issues tokens for it.</summary>
+    public string ApiResource => Origin + McpGrantStore.ApiPath;
+    public string ApiMetadataUrl => Origin + McpOAuth.ApiMetadataPath;
+
+    /// <summary>
+    /// The resource an authorization or token request is for, from its optional
+    /// <c>resource</c> and <c>scope</c>. Neither given is <paramref name="fallback"/>.
+    /// </summary>
+    /// <remarks>
+    /// Each resource has exactly one scope, so a scope alone also names it. A resource
+    /// this issuer does not serve is <c>invalid_target</c>; a scope that is unknown or
+    /// belongs to the other resource is <c>invalid_scope</c>.
+    /// </remarks>
+    internal bool TryResolve(string? resource, string? scope, string? fallback, out string? resolved, out string? error)
+    {
+        resolved = null;
+        if (resource is not null && resource != Resource && resource != ApiResource)
+        {
+            error = "invalid_target";
+            return false;
+        }
+
+        string? implied = scope switch
+        {
+            null => null,
+            McpOAuth.Scope => Resource,
+            McpOAuth.ApiScope => ApiResource,
+            _ => "",
+        };
+        if (implied == "" || (resource is not null && implied is not null && implied != resource))
+        {
+            error = "invalid_scope";
+            return false;
+        }
+
+        error = null;
+        resolved = resource ?? implied ?? fallback;
+        return true;
+    }
+
+    internal static string ScopeOf(string resource) => McpGrantStore.IsApi(resource) ? McpOAuth.ApiScope : McpOAuth.Scope;
 
     public static McpOAuthSettings? FromVariables(string? issuer, string? subject, string? agent, string? publicUrl)
     {
@@ -67,6 +110,10 @@ public static class McpOAuth
     public const string Policy = "mcp-access";
     public const string Scope = "personalaffe.mcp";
     public const string MetadataPath = "/.well-known/oauth-protected-resource/mcp";
+
+    /// <summary>The one scope of the REST API resource, for an app signed in through the built-in issuer.</summary>
+    public const string ApiScope = "personalaffe.api";
+    public const string ApiMetadataPath = "/.well-known/oauth-protected-resource/api";
 
     public static void AddMcpOAuth(this IServiceCollection services, McpOAuthSettings settings)
     {
@@ -173,9 +220,34 @@ public static class McpOAuth
                 resource_name = "personalaffe",
             });
         }).AllowAnonymous().ExcludeFromDescription();
+
+        // The REST API is a resource of the built-in issuer only. With an external
+        // issuer an app keeps using an agent token (docs/operations.md).
+        if (!settings.Integrated)
+        {
+            return;
+        }
+
+        app.MapGet(ApiMetadataPath, (HttpContext http) =>
+        {
+            http.Response.Headers.AccessControlAllowOrigin = "*";
+            return Results.Json(new
+            {
+                resource = settings.ApiResource,
+                authorization_servers = new[] { settings.Issuer },
+                scopes_supported = new[] { ApiScope },
+                bearer_methods_supported = new[] { "header" },
+                resource_name = "personalaffe API",
+            });
+        }).AllowAnonymous().ExcludeFromDescription();
     }
 
     internal static string Challenge(McpOAuthSettings settings, string? error) =>
         $"Bearer resource_metadata=\"{settings.MetadataUrl}\", scope=\"{Scope}\""
+        + (error is null ? "" : $", error=\"{error}\"");
+
+    /// <summary>What the door says on a refused <c>/api</c> request when apps can sign in.</summary>
+    internal static string ApiChallenge(McpOAuthSettings settings, string? error) =>
+        $"Bearer resource_metadata=\"{settings.ApiMetadataUrl}\", scope=\"{ApiScope}\""
         + (error is null ? "" : $", error=\"{error}\"");
 }

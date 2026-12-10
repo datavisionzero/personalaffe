@@ -13,6 +13,9 @@ public static class OAuthServerEndpoints
 {
     private static readonly string[] Grants = ["authorization_code", "refresh_token"];
     private static readonly string[] ClientAuth = ["none", "client_secret_basic", "client_secret_post"];
+
+    // One scope per resource: the MCP endpoint and the REST API. A token carries exactly one.
+    private static readonly string[] Scopes = [McpOAuth.Scope, McpOAuth.ApiScope];
     private const int BodyLimit = 32 * 1024;
     private static readonly JsonSerializerOptions RegistrationJson = new()
     {
@@ -34,7 +37,7 @@ public static class OAuthServerEndpoints
                 revocation_endpoint = settings.Origin + "/oauth/revoke",
                 response_types_supported = new[] { "code" },
                 grant_types_supported = Grants,
-                scopes_supported = new[] { McpOAuth.Scope },
+                scopes_supported = Scopes,
                 token_endpoint_auth_methods_supported = ClientAuth,
                 revocation_endpoint_auth_methods_supported = ClientAuth,
                 code_challenge_methods_supported = new[] { "S256" },
@@ -46,9 +49,9 @@ public static class OAuthServerEndpoints
         var oauth = endpoints.MapGroup("/oauth").AllowAnonymous().ExcludeFromDescription();
         oauth.MapPost("/register", RegisterAsync).RequireRateLimiting(OAuthClientServices.RegistrationRate);
         oauth.MapPost("/token", (HttpContext http, OAuthClients clients, McpGrantStore store, CancellationToken ct) =>
-            TokenOrRevokeAsync(http, clients, store, settings.Resource, revoke: false, ct));
+            TokenOrRevokeAsync(http, clients, store, settings, revoke: false, ct));
         oauth.MapPost("/revoke", (HttpContext http, OAuthClients clients, McpGrantStore store, CancellationToken ct) =>
-            TokenOrRevokeAsync(http, clients, store, settings.Resource, revoke: true, ct));
+            TokenOrRevokeAsync(http, clients, store, settings, revoke: true, ct));
     }
 
     private sealed record Registration(string? ClientName, string[]? RedirectUris,
@@ -72,16 +75,19 @@ public static class OAuthServerEndpoints
         }
 
         if (metadata is null) return Error("invalid_client_metadata");
+        var method = metadata.TokenEndpointAuthMethod ?? "client_secret_basic";
         var redirects = metadata.RedirectUris;
-        if (redirects is not { Length: > 0 and <= 16 } || !redirects.All(OAuthClient.IsRedirectUri))
+        // A private-use scheme (RFC 8252 §7.1) identifies a native app, which cannot keep a secret.
+        if (redirects is not { Length: > 0 and <= 16 }
+            || !redirects.All(redirect => OAuthClient.IsRedirectUri(redirect, publicClient: method == "none")))
             return Error("invalid_redirect_uri");
 
-        var method = metadata.TokenEndpointAuthMethod ?? "client_secret_basic";
+        var requested = metadata.Scope?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (!ClientAuth.Contains(method)
             || metadata.ClientName is { } n && (n.Length > 200 || n.Any(char.IsControl))
             || metadata.ResponseTypes is { } responses && (responses.Length != 1 || responses[0] != "code")
             || metadata.GrantTypes is { } grants && !grants.Contains("authorization_code")
-            || metadata.Scope is { } scope && scope != McpOAuth.Scope)
+            || requested is not null && (requested.Length == 0 || requested.Except(Scopes, StringComparer.Ordinal).Any()))
             return Error("invalid_client_metadata");
 
         var name = string.IsNullOrWhiteSpace(metadata.ClientName) ? "MCP client" : metadata.ClientName.Trim();
@@ -101,7 +107,7 @@ public static class OAuthServerEndpoints
             ["redirect_uris"] = redirects,
             ["grant_types"] = Grants,
             ["response_types"] = new[] { "code" },
-            ["scope"] = McpOAuth.Scope,
+            ["scope"] = string.Join(' ', requested?.Distinct(StringComparer.Ordinal) ?? Scopes),
             ["token_endpoint_auth_method"] = method,
         };
         if (secret is not null)
@@ -113,7 +119,7 @@ public static class OAuthServerEndpoints
     }
 
     private static async Task<IResult> TokenOrRevokeAsync(HttpContext http, OAuthClients clients, McpGrantStore store,
-        string resource, bool revoke, CancellationToken ct)
+        McpOAuthSettings settings, bool revoke, CancellationToken ct)
     {
         NoStore(http);
         if (!MediaTypeHeaderValue.TryParse(http.Request.ContentType, out var type)
@@ -150,12 +156,15 @@ public static class OAuthServerEndpoints
             return Results.Ok();
         }
 
-        // There is a single audience. Older clients omit resource on token
-        // requests; the stored grant is still checked against this exact URI.
-        if (form.TryGetValue("resource", out var target) && target.ToString() != resource)
-            return Error("invalid_target");
-        if (form.TryGetValue("scope", out var scope) && scope.ToString() != McpOAuth.Scope)
-            return Error("invalid_scope");
+        // A grant is for one resource, stored with it. Clients may omit resource on
+        // token requests: the grant's own is then used, never the other one. One that
+        // is named must match the grant exactly, so an MCP grant cannot be turned
+        // into an API token or the other way round.
+        if (!settings.TryResolve(
+                form.TryGetValue("resource", out var target) ? target.ToString() : null,
+                form.TryGetValue("scope", out var scope) ? scope.ToString() : null,
+                fallback: null, out var resource, out var refusal))
+            return Error(refusal!);
 
         McpTokens? tokens;
         switch (form["grant_type"].ToString())
@@ -185,7 +194,7 @@ public static class OAuthServerEndpoints
             refresh_token = tokens.RefreshToken,
             token_type = "Bearer",
             expires_in = tokens.ExpiresIn,
-            scope = McpOAuth.Scope,
+            scope = McpOAuthSettings.ScopeOf(tokens.Resource),
         });
     }
 

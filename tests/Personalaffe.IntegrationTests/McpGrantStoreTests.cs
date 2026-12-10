@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
+using Personalaffe.Application.Ports;
 using Personalaffe.Domain;
 using Personalaffe.Infrastructure.Persistence;
 
@@ -83,6 +84,44 @@ public sealed class McpGrantStoreTests(PostgresFixture postgres)
         Assert.Null(await store.AuthenticateAsync(rotated.AccessToken, Resource, ct));
         clock.Now = clock.Now.AddDays(2);
         Assert.NotNull(await store.FindClientAsync(id, ct));
+    }
+
+    [Fact]
+    public async Task An_app_grant_slides_with_every_refresh_and_an_mcp_grant_does_not()
+    {
+        const string api = "https://workspace.example/api";
+        var ct = TestContext.Current.CancellationToken;
+        var database = await postgres.CreateDatabaseAsync();
+        await using var issuing = AnInstance.ContextFor(database);
+        await AnInstance.MigratorFor(issuing).ApplyAsync(ct);
+        var clock = new TestClock();
+        var store = new McpGrantStore(issuing, clock, new AppGrantSettings(TimeSpan.FromDays(90)));
+
+        var app = await store.ExchangeCodeAsync(
+            await store.IssueCodeAsync(Client, Redirect, api, Challenge, "Personido", Permissions.Full, ct),
+            Client, Redirect, api, Verifier, ct);
+        var mcp = await store.ExchangeCodeAsync(
+            await store.IssueCodeAsync(Client, Redirect, Resource, Challenge, "client", Permissions.Full, ct),
+            Client, Redirect, null, Verifier, ct);
+        Assert.NotNull(app);
+        Assert.NotNull(mcp);
+        Assert.Equal(api, app.Resource);
+        Assert.Equal(Resource, mcp.Resource);
+
+        // Three refreshes 80 days apart: 240 days in all, never 90 without one.
+        for (var i = 0; i < 3; i++)
+        {
+            clock.Now = clock.Now.AddDays(80);
+            app = await store.RefreshAsync(app.RefreshToken, Client, null, ct);
+            Assert.NotNull(app);
+            Assert.NotNull(await store.AuthenticateAsync(app.AccessToken, api, ct));
+        }
+
+        // The MCP grant still ends thirty days after consent.
+        Assert.Null(await store.RefreshAsync(mcp.RefreshToken, Client, Resource, ct));
+
+        clock.Now = clock.Now.AddDays(91);
+        Assert.Null(await store.RefreshAsync(app.RefreshToken, Client, api, ct));
     }
 
     private sealed class TestClock : TimeProvider

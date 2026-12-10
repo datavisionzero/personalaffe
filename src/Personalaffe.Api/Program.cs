@@ -174,6 +174,11 @@ try
         builder.Configuration[McpOAuthSettings.IssuerVariable],
         builder.Configuration[McpOAuthSettings.SubjectVariable],
         builder.Configuration[McpOAuthSettings.AgentVariable], publicUrl);
+
+    // How long an app signed in through the built-in issuer stays signed in
+    // without being used (docs/operations.md, "Connecting the Android app").
+    builder.Services.AddSingleton(AppGrantSettings.FromVariables(
+        builder.Configuration[AppGrantSettings.Variable]));
 }
 catch (ArgumentException refusal)
 {

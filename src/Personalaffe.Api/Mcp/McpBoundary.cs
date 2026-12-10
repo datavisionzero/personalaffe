@@ -38,8 +38,10 @@ internal static class McpBoundary
                     return;
                 }
             }
-            else if (settings is null && http.Request.Path.StartsWithSegments(McpOAuth.MetadataPath))
+            else if ((settings is null && path.StartsWithSegments(McpOAuth.MetadataPath))
+                || (settings is not { Integrated: true } && path.StartsWithSegments(McpOAuth.ApiMetadataPath)))
             {
+                // Otherwise the web application's fallback would answer with a page.
                 http.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;
             }
