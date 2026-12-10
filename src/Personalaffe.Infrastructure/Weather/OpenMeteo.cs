@@ -22,7 +22,8 @@ namespace Personalaffe.Infrastructure.Weather;
 /// </para>
 /// <para>
 /// <strong>One socket, held open, and no package to open it with.</strong> This
-/// is the only outbound request in the product, so it owns one
+/// is one of the two outbound requests in the product — the chat's model is the
+/// other, and is off unless configured — so it owns one
 /// <see cref="HttpClient"/> over a handler with a bounded connection lifetime
 /// rather than bringing an HTTP factory into a layer that otherwise talks to
 /// Postgres and a disk. The timeout is short on purpose: a tile that is late is

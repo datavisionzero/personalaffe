@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Primitives;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -16,7 +17,7 @@ public static class McpTools
 {
     public static IMcpServerBuilder WithPersonalaffeTools(this IMcpServerBuilder builder)
     {
-        builder.Services.AddSingleton<WorkspaceTools>();
+        builder.Services.TryAddSingleton<WorkspaceTools>();
         return builder
             .WithListToolsHandler((request, _) => ValueTask.FromResult(
                 request.Services!.GetRequiredService<WorkspaceTools>().List()))
@@ -31,14 +32,31 @@ internal sealed class WorkspaceTools(EndpointDataSource routes, IServiceScopeFac
 
     internal ListToolsResult List() => new() { Tools = [.. _tools.Values.Select(tool => tool.Description)] };
 
-    internal async ValueTask<CallToolResult> CallAsync(CallToolRequestParams call, CancellationToken token)
+    /// <summary>The tool by its MCP name, if the workspace offers it.</summary>
+    internal WorkspaceTool? Named(string name) => _tools.GetValueOrDefault(name);
+
+    internal ValueTask<CallToolResult> CallAsync(CallToolRequestParams call, CancellationToken token)
+    {
+        if (accessor.HttpContext?.Features.Get<Caller>() is not { Kind: CallerKind.Agent } caller)
+        {
+            throw new McpProtocolException("The tool requires an authenticated agent.", McpErrorCode.InvalidRequest);
+        }
+
+        return CallAsync(call, caller, token);
+    }
+
+    /// <summary>
+    /// The same call for an agent that is not the request's caller: the chat's
+    /// assistant, acting on its own agent access inside the owner's request.
+    /// </summary>
+    internal async ValueTask<CallToolResult> CallAsync(CallToolRequestParams call, Caller caller, CancellationToken token)
     {
         if (!_tools.TryGetValue(call.Name, out var tool))
         {
             throw new McpProtocolException("Unknown workspace tool.", McpErrorCode.InvalidParams);
         }
 
-        if (accessor.HttpContext?.Features.Get<Caller>() is not { Kind: CallerKind.Agent } caller)
+        if (caller is not { Kind: CallerKind.Agent })
         {
             throw new McpProtocolException("The tool requires an authenticated agent.", McpErrorCode.InvalidRequest);
         }

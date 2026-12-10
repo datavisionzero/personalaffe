@@ -15,7 +15,14 @@ import { AppearanceProvider } from "@/shell/AppearanceProvider";
  * only `fetch` is ours — so a route or a field that changed shape fails these
  * tests by not compiling.
  */
-export type Answer = { status?: number; body?: unknown; contentType?: string; headers?: HeadersInit };
+export type Answer = {
+  status?: number;
+  body?: unknown;
+  /** A body sent as it is rather than as JSON — a stream of server-sent events, say. */
+  raw?: BodyInit;
+  contentType?: string;
+  headers?: HeadersInit;
+};
 
 export type Asked = {
   method: string;
@@ -60,6 +67,12 @@ export function anInstance(answers: Record<string, Answer | Answer[]>) {
     }
 
     const status = next.status ?? 200;
+
+    if (next.raw !== undefined) {
+      const headers = new Headers(next.headers);
+      headers.set("Content-Type", next.contentType ?? "text/event-stream");
+      return new Response(next.raw, { status, headers });
+    }
 
     const headers = new Headers(next.headers);
     headers.set(

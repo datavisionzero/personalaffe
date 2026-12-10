@@ -33,7 +33,7 @@ describe("the frame", () => {
 
     const navigation = await openNavigation();
 
-    for (const label of ["Home", "Scratchpad", "Knowledge", "Tasks", "Files", "Settings"]) {
+    for (const label of ["Home", "Chat", "Scratchpad", "Knowledge", "Tasks", "Files", "Settings"]) {
       expect(await within(navigation).findByRole("link", { name: label })).toBeInTheDocument();
     }
   });
@@ -119,6 +119,8 @@ describe("the frame", () => {
 
     expect(await within(navigation).findByRole("link", { name: "Knowledge" })).toBeInTheDocument();
     expect(within(navigation).queryByRole("link", { name: "Files" })).toBeNull();
+    // The chat is the owner's alone.
+    expect(within(navigation).queryByRole("link", { name: "Chat" })).toBeNull();
   });
 
   it("walks to an application and back home", async () => {

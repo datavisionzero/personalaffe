@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { Popover } from "@base-ui/react/popover";
-import { ChevronDownIcon, SettingsIcon, Trash2Icon, SearchIcon } from "lucide-react";
+import { ChevronDownIcon, MessageSquareIcon, SettingsIcon, Trash2Icon, SearchIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -11,7 +11,10 @@ import { useAppearance } from "./useAppearance";
 import { useNavigation } from "./navigation";
 import type { TheApplications } from "./useApplications";
 
-export function AppSwitcher({ applications }: { applications: TheApplications }) {
+/** The owner's chat: not an application, so it has no switch and no permission row. */
+const chatRow = { label: "Chat", path: "/chat", icon: MessageSquareIcon } as const;
+
+export function AppSwitcher({ applications, chat = false }: { applications: TheApplications; chat?: boolean }) {
   const { pathname } = useLocation();
   const mobile = useIsMobile();
   const [open, setOpen] = useState(false);
@@ -19,11 +22,12 @@ export function AppSwitcher({ applications }: { applications: TheApplications })
   const navigation = useNavigation();
   const current = applicationAt(pathname) ?? (pathname.startsWith("/settings") ? { label: "Settings", icon: SettingsIcon }
     : pathname === "/trash" ? { label: "Trash", icon: Trash2Icon }
-    : pathname === "/search" ? { label: "Search", icon: SearchIcon } : home);
+    : pathname === "/search" ? { label: "Search", icon: SearchIcon }
+    : pathname === chatRow.path || pathname.startsWith(`${chatRow.path}/`) ? chatRow : home);
   const trigger = <Button variant="ghost" className="min-h-11 min-w-0 gap-2 px-2" aria-label={`Switch application: ${current.label}`}>
     <current.icon aria-hidden className="size-4 shrink-0" /><span className="truncate">{current.label}</span><ChevronDownIcon aria-hidden className="size-4 shrink-0" />
   </Button>;
-  const rows = [home, ...applications.offered, { label: "Trash", path: "/trash", icon: Trash2Icon }, { label: "Settings", path: "/settings", icon: SettingsIcon }];
+  const rows = [home, ...(chat ? [chatRow] : []), ...applications.offered, { label: "Trash", path: "/trash", icon: Trash2Icon }, { label: "Settings", path: "/settings", icon: SettingsIcon }];
   const content = <nav aria-label="The workspace" className="flex flex-col gap-1 p-2">
     {applications.asked.at === "asking" && <p className="p-2 text-sm text-muted-foreground" role="status">Loading applications…</p>}
     {rows.map(item => {

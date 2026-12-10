@@ -51,6 +51,8 @@ type PaletteProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   applications: TheApplications;
+  /** Whether the owner's chat is offered: it is the owner's alone. */
+  chat?: boolean;
   onShortcuts: () => void;
   onSignOut: () => void;
 };
@@ -76,6 +78,7 @@ export function Palette({ open, ...rest }: PaletteProps) {
 function PaletteBody({
   onOpenChange,
   applications,
+  chat = false,
   onShortcuts,
   onSignOut,
 }: Omit<PaletteProps, "open">) {
@@ -107,6 +110,9 @@ function PaletteBody({
 
     return [
       { id: "go:home", label: home.label, hint: "What is useful or pending.", group: "Go to", run: go(home.path) },
+      ...(chat
+        ? [{ id: "go:chat", label: "Chat", hint: "Talk with the assistant about your workspace.", group: "Go to", run: go("/chat") }]
+        : []),
       ...applications.offered.map((application) => ({
         id: `go:${application.name}`,
         label: application.label,
@@ -131,7 +137,7 @@ function PaletteBody({
       },
       { id: "sign-out", label: "Sign out", group: "Account", run: close(onSignOut) },
     ];
-  }, [applications.offered, navigate, onOpenChange, onShortcuts, onSignOut, setTheme]);
+  }, [applications.offered, chat, navigate, onOpenChange, onShortcuts, onSignOut, setTheme]);
 
   const matching = useMemo(() => {
     const lowered = needle.toLowerCase();

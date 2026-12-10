@@ -72,6 +72,17 @@ The recoverable state of deleted permanent content before its retention period
 ends or the owner permanently removes it.
 _Avoid_: Archive, backup
 
+**Conversation**:
+The owner's private exchange with the assistant, kept in order with the tool
+calls the assistant made and what they answered. It is the owner's alone, and
+deleting it removes it for good.
+_Avoid_: Session, thread, chat history
+
+**Assistant**:
+The agent the owner talks to in a conversation. It answers with a language
+model and acts in the workspace only through its own agent access.
+_Avoid_: Bot, AI user, copilot
+
 **Dashboard tile**:
 A compact view of useful or pending information on the home page. A tile can be
 hidden without changing anything but the home page.

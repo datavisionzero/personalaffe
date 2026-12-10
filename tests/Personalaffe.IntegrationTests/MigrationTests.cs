@@ -202,8 +202,12 @@ public sealed class MigrationTests(PostgresFixture postgres)
             TokenSecret.HashOf(agentSecret), written, TestContext.Current.CancellationToken);
         Assert.NotNull(existingAgent);
         Assert.Equal(agent.Id, existingAgent.Id);
-        Assert.Equal(Permissions.Full with { LongTermMemory = Permission.None }, existingAgent.Permissions);
+        // The newest migration adds the chat beside agent access and leaves every
+        // existing access as it was: an upgrade connects no assistant by itself.
+        Assert.Equal(Permissions.Full, existingAgent.Permissions);
         Assert.False(existingAgent.Revoked);
+        Assert.Empty(await afterwards.ChatAssistant.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await afterwards.Conversations.ToListAsync(TestContext.Current.CancellationToken));
 
         var existingSession = await afterwards.BrowserSessions.SingleAsync(
             TestContext.Current.CancellationToken);

@@ -109,6 +109,12 @@ public static class InfrastructureServices
         // it last got and the socket it got it over; the container disposes it.
         services.AddSingleton<IWeather, OpenMeteo>();
 
+        // The chat: what the owner said to the assistant, and the language model
+        // it is sent to when the operator configured one (docs/chat.md). The
+        // model holds one socket, like the weather, and is registered once.
+        services.AddScoped<IConversations, Conversations>();
+        services.AddSingleton<IChatModel, Chat.InferenceApi>();
+
         return services;
     }
 }

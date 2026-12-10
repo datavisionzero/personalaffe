@@ -457,11 +457,24 @@ modules already write, in the one shape a tile wants — five rows, ordered by
 what makes them useful now — and `IDashboardTiles` is five seeded rows of the
 owner's own preferences, keyed the way the application switch is.
 
-**The weather** is the only thing here that asks something outside this
-instance. It is behind a port that answers with nothing rather than throwing, it
+**The weather** is one of the two things here that ask something outside this
+instance; the chat's language model, below, is the other. It is behind a port that answers with nothing rather than throwing, it
 has an address of its own so that the home page can never wait on it, and an
 operator can switch it off entirely
 ([ADR 0009](./adr/0009-the-index-is-a-column-and-the-weather-waits-on-nobody.md)).
+
+**The chat** is the owner's and reads the applications only through an agent.
+`Domain/Chat/` holds `Conversation`, `ChatMessage` and `ChatAssistant` — which
+agent access the assistant acts as; `Application/Acts/Chat/ChatActs` is owner-only
+throughout; `Persistence/Conversations` stores the three tables; and
+`Infrastructure/Chat/InferenceApi` is the second socket to somewhere else, an
+OpenAI-compatible stream that is off unless `PERSONALAFFE_CHAT_TOKEN` is set.
+In `Api/Chat/`, `ChatToolbox` offers a shorter list of the MCP tools and runs them
+through `WorkspaceTools` with the assistant's agent access as the caller, so
+every permission check is the one an MCP client meets, and `Assistant` is the
+loop that asks the model, runs its calls and asks again.
+`Http/ChatEndpoints` streams a turn as server-sent events, and `src/web/src/chat/`
+is its screen ([`chat.md`](./chat.md)).
 
 *A fifth application would join the first two by doing two things: calling
 `builder.IsSearchable(…)` in its configuration, and answering a case in

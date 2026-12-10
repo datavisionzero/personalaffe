@@ -6,6 +6,7 @@ import { Link, Route, Routes, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { LongTermMemory } from "@/memory/LongTermMemory";
 import { Bookmarks } from "@/bookmarks/Bookmarks";
+import { Chat } from "@/chat/Chat";
 import { BookmarkPrivacyProvider, PrivateSwitch } from "@/bookmarks/privacy";
 import { useBookmarkPrivacy } from "@/bookmarks/useBookmarkPrivacy";
 import { Home } from "@/home/Home";
@@ -102,7 +103,7 @@ function Frame({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
     <>
       <div className="flex min-h-svh min-w-0 flex-col">
         <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b px-3">
-          <AppSwitcher applications={applicationsAsked} />
+          <AppSwitcher applications={applicationsAsked} chat={me.kind === "owner"} />
           <div className="flex-1" />
           <FavoriteDestination applications={applicationsAsked} />
           {privacy.enabled && <PrivateSwitch />}
@@ -145,6 +146,9 @@ function Frame({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
           <Route path="/" element={<Home key={privacy.epoch} me={me} applications={applicationsAsked} />} />
           <Route path="/trash" element={<Trash key={privacy.epoch} />} />
           <Route path="/search" element={<Search key={privacy.epoch} />} />
+          {/* The owner's chat is not an application: no switch, no permission
+              row, and the screen itself says whether this instance has one. */}
+          <Route path="/chat/*" element={<Chat me={me} />} />
           <Route
             path="/settings/*"
             element={<Settings me={me} applications={applicationsAsked} />}
@@ -186,6 +190,7 @@ function Frame({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
           open={paletteOpen}
           onOpenChange={setPaletteOpen}
           applications={applicationsAsked}
+          chat={me.kind === "owner"}
           onShortcuts={() => setShortcutsOpen(true)}
           onSignOut={onSignedOut}
         />

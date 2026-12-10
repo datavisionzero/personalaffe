@@ -100,6 +100,13 @@ with your Personalaffe account and approve the applications the client may use.
 The workspace hosts the OAuth flow. See
 [Connecting a remote MCP client](docs/operations.md#connecting-a-remote-mcp-client).
 
+The [chat](docs/chat.md) is the owner's private conversation with an assistant
+that answers with a language model — Hetzner's Inference API by default — and
+reads and writes the workspace through its own agent access, using the same
+tools an MCP client gets. It is off until the operator sets
+`PERSONALAFFE_CHAT_TOKEN`, and it says exactly what leaves the instance once it
+is on.
+
 The [Long Term Memory guide](docs/long-term-memory.md) describes a separate
 agent memory store, its CLI and MCP interfaces, and the dashboard storage figures.
 The [repository skill](.agents/skills/personalaffe-long-term-memory/SKILL.md)

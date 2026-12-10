@@ -325,6 +325,10 @@ of them ends with.
 | `PERSONALAFFE_TRASH_RETENTION` | `30` | Whole days, 1 to 3650. How long deleted knowledge pages, tasks, lists, files and folders stay recoverable. See below. | `… is a whole number of days.` or `… is between 1 and 3650 days.` |
 | `PERSONALAFFE_WEATHER` | `on` | `on` or `off`. Whether this instance asks anybody outside it about the weather. Off disables weather requests. See below. | `… is on or off.` |
 | `PERSONALAFFE_WEATHER_FRESHNESS` | `15` | Whole minutes, 1 to 1440. How long a reading is held before the provider is asked again. | `… is a whole number of minutes.` or `… is between 1 and 1440 minutes.` |
+| `PERSONALAFFE_CHAT_TOKEN` | unset | The Inference Token the chat sends with every request to its language model. Unset, there is no chat and nothing the owner writes leaves the instance. Never printed. See [the chat](./chat.md). | — |
+| `PERSONALAFFE_CHAT_URL` | `https://inference.hetzner.com/v1` | The OpenAI-compatible API the chat talks to. HTTPS, or plain HTTP to this machine only. | `… is the https address of an OpenAI-compatible API, such as https://inference.hetzner.com/v1.` |
+| `PERSONALAFFE_CHAT_MODEL` | `zai-org/GLM-5.3` | The model, by the provider's name for it. It must call tools. | — |
+| `PERSONALAFFE_CHAT_REASONING` | unset | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`: how long the model reasons before answering. Unset is the model's own default. | `… is one of none, minimal, low, medium, high, xhigh, max, or unset for the model's own default.` |
 | `PERSONALAFFE_TRUSTED_PROXY` | unset | Which peers may speak for the caller: an address, a CIDR network, a comma-separated list of either, or `all`. Unset, nobody may. See below. | `…: 10.0.0.999 is neither an IP address nor ``all``.`, or `… neither a CIDR network nor ``all``.` for an entry with a `/` in it. |
 | `PERSONALAFFE_PUBLIC_URL` | unset | Where this instance is reached, like `https://workspace.example.com`. Sets the origin for browser writes. Required for MCP discovery and audience validation. | `… is workspace.example.com, which is not an address this instance can be reached at: scheme and host, like https://workspace.example.com.` |
 | `PERSONALAFFE_MCP_ISSUER` | unset | Exact HTTPS issuer from the OAuth provider’s OIDC discovery document. Optional compatibility mode for an existing external issuer. Leave all three MCP variables empty to use the built-in issuer. | `… must be the exact HTTPS issuer URL.` |
@@ -516,6 +520,37 @@ fifteen seconds.
 
 **Attribution is not optional.** What a free provider is paid in is the credit
 that travels with every answer; both clients show it beside the number.
+
+## Requests to the language model
+
+The [chat](./chat.md) is the other thing that can talk to somebody outside the
+instance, and **it is off unless `PERSONALAFFE_CHAT_TOKEN` is set.** Without it
+the chat screen says it is not configured, `GET /api/chat` answers
+`"available": false`, and nothing the owner writes leaves the instance.
+
+**With a token, the conversation is what is sent**: the assistant's
+instructions, what the owner wrote, what the assistant answered, and what the
+workspace tools it called returned — so whatever the assistant reads to answer
+goes to the provider too. [`chat.md`](./chat.md) lists it exactly. The default
+provider is Hetzner's Inference API, in the EU; `PERSONALAFFE_CHAT_URL` points
+it anywhere else that speaks the OpenAI chat completions protocol, including a
+model on this machine over plain `http://localhost`.
+
+**The token is a secret like the database password.** It is never logged and
+never shown, and the provider's own spending cap (10 € a month by default at
+Hetzner) is what bounds what a runaway conversation can cost. A refusal from the
+provider is logged at warning with its status and never its body.
+
+**What the assistant may do is an agent access.** Connecting it in the chat
+creates one named `Chat assistant`, listed in Settings with every other; its
+permissions are changed and it is revoked there. It never deletes anything,
+whatever it is granted.
+
+**A turn streams.** The answer is `text/event-stream`, and the instance sends
+`X-Accel-Buffering: no` so that nginx passes it on as it is written; Caddy does
+so by itself. A proxy that buffers responses makes the chat look frozen until
+the whole answer is there, and one with a read timeout under five minutes can
+cut off a long one.
 
 ## The Scratchpad does not empty itself
 

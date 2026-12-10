@@ -480,6 +480,126 @@ namespace Personalaffe.Infrastructure.Persistence.Migrations
                     b.ToTable("browser_session", (string)null);
                 });
 
+            modelBuilder.Entity("Personalaffe.Domain.Chat.ChatAssistant", b =>
+                {
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AgentAccessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_access_id");
+
+                    b.Property<DateTimeOffset>("ConnectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("connected_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_chat_assistant");
+
+                    b.HasIndex("AgentAccessId")
+                        .HasDatabaseName("ix_chat_assistant_agent_access_id");
+
+                    b.ToTable("chat_assistant", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_chat_assistant_one", "id = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Personalaffe.Domain.Chat.ChatMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Failed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("failed");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
+                    b.Property<string>("ToolCallId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("tool_call_id");
+
+                    b.Property<string>("ToolCalls")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("tool_calls");
+
+                    b.Property<string>("ToolName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("tool_name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_chat_messages");
+
+                    b.HasIndex("ConversationId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ux_chat_messages_position");
+
+                    b.ToTable("chat_messages", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_chat_messages_role", "role in ('user', 'assistant', 'tool')");
+                        });
+                });
+
+            modelBuilder.Entity("Personalaffe.Domain.Chat.Conversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Named")
+                        .HasColumnType("boolean")
+                        .HasColumnName("named");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_chat_conversations");
+
+                    b.HasIndex("UpdatedAt")
+                        .HasDatabaseName("ix_chat_conversations_updated_at");
+
+                    b.ToTable("chat_conversations", (string)null);
+                });
+
             modelBuilder.Entity("Personalaffe.Domain.Dashboard.TileState", b =>
                 {
                     b.Property<string>("Tile")
@@ -1436,6 +1556,26 @@ namespace Personalaffe.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_browser_session_owner");
+                });
+
+            modelBuilder.Entity("Personalaffe.Domain.Chat.ChatAssistant", b =>
+                {
+                    b.HasOne("Personalaffe.Domain.AgentAccess", null)
+                        .WithMany()
+                        .HasForeignKey("AgentAccessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_chat_assistant_agent_access");
+                });
+
+            modelBuilder.Entity("Personalaffe.Domain.Chat.ChatMessage", b =>
+                {
+                    b.HasOne("Personalaffe.Domain.Chat.Conversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_chat_messages_conversation");
                 });
 
             modelBuilder.Entity("Personalaffe.Domain.Files.Folder", b =>
