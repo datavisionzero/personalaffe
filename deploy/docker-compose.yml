@@ -55,12 +55,21 @@ services:
       PERSONALAFFE_MAX_FILE_MIB: "${PERSONALAFFE_MAX_FILE_MIB:-}"
       PERSONALAFFE_MAX_STORAGE_MIB: "${PERSONALAFFE_MAX_STORAGE_MIB:-}"
       # Whether this instance asks anybody outside it about the weather, and how
-      # long a reading is held before it asks again. `off` and nothing in this
-      # product opens a socket to anywhere — the tile stays on the home page and
+      # long a reading is held before it asks again. `off`, with no chat token
+      # below, and nothing in this product opens a socket to anywhere — the tile stays on the home page and
       # says so. Empty means the instance's own defaults, on and fifteen
       # minutes (docs/operations.md).
       PERSONALAFFE_WEATHER: "${PERSONALAFFE_WEATHER:-}"
       PERSONALAFFE_WEATHER_FRESHNESS: "${PERSONALAFFE_WEATHER_FRESHNESS:-}"
+      # The owner's private chat with an assistant that works in this workspace
+      # (docs/chat.md). Empty token, no chat: nothing the owner writes leaves the
+      # instance. With a token, the conversation and what the assistant reads to
+      # answer it go to the language model at the URL, Hetzner's Inference API
+      # unless said otherwise.
+      PERSONALAFFE_CHAT_TOKEN: "${PERSONALAFFE_CHAT_TOKEN:-}"
+      PERSONALAFFE_CHAT_URL: "${PERSONALAFFE_CHAT_URL:-}"
+      PERSONALAFFE_CHAT_MODEL: "${PERSONALAFFE_CHAT_MODEL:-}"
+      PERSONALAFFE_CHAT_REASONING: "${PERSONALAFFE_CHAT_REASONING:-}"
     ports:
       # Loopback by default, and that is the deployment this product is meant
       # for: the whole value is the left half of the published port, so an

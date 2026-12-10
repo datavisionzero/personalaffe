@@ -12,6 +12,8 @@ using Personalaffe.Api.Http;
 using Personalaffe.Api.Mcp;
 using Personalaffe.Application.Acts;
 using Personalaffe.Application.Acts.Appearance;
+using Personalaffe.Application.Acts.Chat;
+using Personalaffe.Api.Chat;
 using Personalaffe.Application.Acts.Dashboard;
 using Personalaffe.Application.Acts.Files;
 using Personalaffe.Application.Acts.Knowledge;
@@ -157,6 +159,14 @@ try
         builder.Configuration[WeatherSettings.Variable],
         builder.Configuration[WeatherSettings.FreshnessVariable]));
 
+    // Whether the owner has a chat, and which language model it sends the
+    // conversation to (docs/chat.md). Off unless a token is set.
+    builder.Services.AddSingleton(ChatSettings.FromVariables(
+        builder.Configuration[ChatSettings.TokenVariable],
+        builder.Configuration[ChatSettings.UrlVariable],
+        builder.Configuration[ChatSettings.ModelVariable],
+        builder.Configuration[ChatSettings.ReasoningVariable]));
+
     // The origin for browser writes and, when enabled, MCP resource discovery.
     var publicUrl = builder.Configuration[PublicUrlSettings.Variable];
     builder.Services.AddSingleton(PublicUrlSettings.FromVariables(publicUrl));
@@ -260,6 +270,14 @@ builder.Services.AddScoped<SetTheWeatherPlace>();
 builder.Services.AddScoped<LookUpAPlace>();
 builder.Services.AddScoped<ReadTheAppearance>();
 builder.Services.AddScoped<SetTheAppearance>();
+builder.Services.AddScoped<ChatActs>();
+
+// The workspace tools, which MCP clients call over /mcp and the chat's
+// assistant calls inside the instance. Registered whether or not MCP is
+// configured, because the chat needs them either way (docs/chat.md).
+builder.Services.AddSingleton<WorkspaceTools>();
+builder.Services.AddSingleton<ChatToolbox>();
+builder.Services.AddSingleton<Assistant>();
 
 // The door, in front of the `/api` group and nowhere else (docs/api.md).
 builder.Services.AddPersonalaffeAuthentication();
@@ -471,6 +489,7 @@ api.MapSearch();
 api.MapDashboard();
 api.MapWeather();
 api.MapAppearance();
+api.MapChat();
 
 // An address under the prefix that no endpoint took is an API mistake and
 // answers as one. Without this it would fall through to the web application's

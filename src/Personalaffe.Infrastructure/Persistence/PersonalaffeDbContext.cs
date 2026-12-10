@@ -142,6 +142,14 @@ public sealed class PersonalaffeDbContext(DbContextOptions<PersonalaffeDbContext
 
     public DbSet<BookmarkFolder> BookmarkFolders => Set<BookmarkFolder>();
 
+    /// <summary>The owner's conversations with the assistant (<c>docs/chat.md</c>).</summary>
+    public DbSet<Domain.Chat.Conversation> Conversations => Set<Domain.Chat.Conversation>();
+
+    public DbSet<Domain.Chat.ChatMessage> ChatMessages => Set<Domain.Chat.ChatMessage>();
+
+    /// <summary>Which agent access the assistant acts as: one row at most.</summary>
+    public DbSet<Domain.Chat.ChatAssistant> ChatAssistant => Set<Domain.Chat.ChatAssistant>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // One IEntityTypeConfiguration per table, found rather than listed, so

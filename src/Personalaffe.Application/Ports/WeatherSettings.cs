@@ -11,7 +11,8 @@ namespace Personalaffe.Application.Ports;
 /// <strong>Off is a real setting.</strong> A personal instance on a machine
 /// that is not supposed to talk to anybody but its owner is a reasonable thing
 /// to run, and "the weather tile is nice" is not a reason to take that away.
-/// Switched off, nothing in this product opens a socket to anywhere.
+/// Switched off, and with no chat configured (<see cref="ChatSettings"/>),
+/// nothing in this product opens a socket to anywhere.
 /// </para>
 /// <para>
 /// <strong>Freshness is a period and not a cache size.</strong> There is one

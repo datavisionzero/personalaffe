@@ -651,7 +651,8 @@ A tile that is not offered can still be shown and hidden.
 
 ## The weather
 
-The one thing in this product that comes from outside it, at
+One of the two things in this product that come from outside it — the other is
+the [chat](#the-chat)'s language model — at
 `GET /api/weather`. It has its own address and is deliberately **not** part of
 the dashboard: a home page that could not finish drawing until a provider on the
 other side of the internet had answered or timed out is exactly what the weather
@@ -695,6 +696,70 @@ owner alone**, because it decides what this instance tells an outside service
 about the person who owns it — and so is `GET /api/weather/places?q=Wuppertal`,
 which is the geocoder that turns a name into the two numbers, asked once in
 Settings and never again by a tile.
+
+## The chat
+
+The owner's private chat with an assistant that works in the workspace
+([`chat.md`](./chat.md)). **Every operation here is the owner's alone**: an
+agent token is refused with `forbidden`, whatever its permissions say, and none
+of these operations is an MCP tool. Without `PERSONALAFFE_CHAT_TOKEN` on the
+instance, `GET /api/chat` answers `"available": false`, and connecting the
+assistant or saying anything is refused as `disabled`.
+
+| Operation | What it does |
+| --- | --- |
+| `GET /api/chat` | `{ "available", "model", "assistant" }` — whether there is a chat, the model it talks to, and the assistant's agent access (an `AgentResponse`, revoked ones included) or `null`. |
+| `POST /api/chat/assistant` | Creates the assistant's agent access, named `Chat assistant` (or `Chat assistant 2` …), with read and write on the Scratchpad, Knowledge, Tasks and Long Term Memory and read on Files and Bookmarks. `201` with the access; no token is issued to anybody. `conflict` while a connected access has not been revoked. |
+| `GET /api/chat/conversations` | The conversations, the most recently active first. |
+| `POST /api/chat/conversations` | `{ "title": … }` or nothing. `201`. Without a title it is named after its first message. |
+| `GET /api/chat/conversations/{id}` | The conversation and every message in it, tool calls and their answers included. |
+| `PATCH /api/chat/conversations/{id}` | `{ "title": … }`. |
+| `DELETE /api/chat/conversations/{id}` | `204`. Gone for good with its messages; nothing goes to the Trash. |
+| `POST /api/chat/conversations/{id}/turns` | Say something: `{ "content": "…", "time_zone": "Europe/Berlin" }`. The answer is a stream, below. |
+
+A message carries `role` (`user`, `assistant` or `tool`), `content`, the
+`tool_calls` an assistant message asked for (`id`, `name`, and `arguments` as
+the JSON text the model wrote), and on a tool message the `tool_call_id` it
+answers, the `tool_name` and whether it `failed`.
+
+**A turn answers as `text/event-stream`.** Everything that can be refused —
+`validation` for an empty message or one over 32,000 characters, `not_found`,
+`conflict` while the assistant is still answering in that conversation or when
+it is not connected or its access was revoked — is refused before the stream
+starts, as an ordinary problem document. After that, every event is
+`event: <type>` and one `ChatEvent` as `data`:
+
+| `type` | Carries | Means |
+| --- | --- | --- |
+| `message` | `message` | A message was stored: first the owner's own, then each assistant message and each tool answer. |
+| `delta` | `text` | More of the assistant's answer as it is written. The `message` that follows supersedes the pieces. |
+| `reasoning` | `text` | What the model reasons before answering, where it says. Never stored. |
+| `error` | `error` | The turn could not go on. What was stored stays. |
+| `done` | — | The assistant has finished. |
+
+```
+event: message
+data: {"type":"message","message":{"id":"…","role":"user","content":"Was steht diese Woche an?",…}}
+
+event: message
+data: {"type":"message","message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","name":"read_lists","arguments":"{}"}],…}}
+
+event: message
+data: {"type":"message","message":{"role":"tool","tool_call_id":"call_1","tool_name":"read_lists","failed":false,"content":"{\"data\":…}",…}}
+
+event: delta
+data: {"type":"delta","text":"Diese Woche"}
+
+event: message
+data: {"type":"message","message":{"role":"assistant","content":"Diese Woche sind drei Aufgaben fällig: …",…}}
+
+event: done
+data: {"type":"done"}
+```
+
+The browser sends the request with its CSRF header like every other write, and
+reads the stream with `fetch`; closing it stops the turn, and what was stored
+until then is kept.
 
 ## The appearance
 
