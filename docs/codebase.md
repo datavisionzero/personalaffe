@@ -584,7 +584,8 @@ that uses it.*
 
 **The REST API lives under `/api`.** Remote MCP reserves `/mcp`, the OAuth routes under
 `/oauth` and the OAuth discovery documents under `/.well-known`. The browser
-consent screen at `/connect/mcp` belongs to the web application.
+consent screen at `/connect/mcp` belongs to the web application. It approves MCP clients and
+apps alike; an app's token is accepted on `/api` by the door and nowhere else.
 This is hostingaffe's separation rather than planaffe's prefix-free one, and the
 reason is this product: `/files`, `/tasks` and `/pages` are addresses the SPA
 wants for its own screens, and a prefix is what keeps the two from fighting over

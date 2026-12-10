@@ -53,6 +53,8 @@ describe("agent access", () => {
     const shown = await screen.findByRole("status");
     expect(within(shown).getByText("pea_AbCdEfGhIjKl")).toBeInTheDocument();
     expect(within(shown).getByText(/only time it is shown/i)).toBeInTheDocument();
+    expect(within(shown).getByRole("img", { name: `Pairing code for ${location.origin}` }))
+      .toHaveAttribute("data-payload", JSON.stringify({ url: location.origin, token: "pea_AbCdEfGhIjKl" }));
 
     expect(asked.find((request) => request.method === "POST")?.body).toEqual({
       name: "the deploy agent",

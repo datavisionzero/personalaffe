@@ -309,6 +309,55 @@ embedded binary resources. The MCP binary transfer limit is 8 MiB per call. Larg
 For agent memory tools and examples of capturing or recalling a topic, see
 the [Long Term Memory skill guide](long-term-memory.md).
 
+## Connecting the Android app
+
+The Android app reaches the workspace through the REST API under `/api`. It
+connects in one of two ways, depending on the instance.
+
+**Sign-in with the workspace (HTTPS and the built-in issuer).** This works when
+`PERSONALAFFE_PUBLIC_URL` is the public HTTPS origin and none of the three
+`PERSONALAFFE_MCP_*` variables is set. These are the same conditions as for
+remote MCP above. Enter the workspace address in the app, for example
+`https://workspace.example.com`. The app opens the workspace in the browser.
+Sign in as the owner, check the client name and callback on the approval
+screen, choose the application permissions, and allow access. The browser then
+returns to the app.
+
+What happens underneath, for app developers:
+
+- A refused `/api` request answers with `WWW-Authenticate: Bearer
+  resource_metadata=".../.well-known/oauth-protected-resource/api"`. That
+  document names the issuer, whose configuration is at
+  `/.well-known/oauth-authorization-server`.
+- The app registers once at the registration endpoint as a public client
+  (`token_endpoint_auth_method: none`). Its callback may be a private-use URI
+  scheme as in RFC 8252 §7.1: reverse DNS with at least one dot, lower case and a
+  single slash, such as `com.personido.android:/oauth/callback`. The callback is
+  compared exactly. Only public clients may register such a scheme.
+- Authorization Code with PKCE S256, with `resource=https://workspace.example.com/api`
+  and `scope=personalaffe.api` on the authorization and token requests. A token
+  for `/mcp` is never accepted on `/api`, and the other way round.
+- Access tokens last an hour. Every refresh rotates the refresh token and
+  renews the sign-in for `PERSONALAFFE_APP_SIGN_IN_DAYS` (90 days by default)
+  from that moment. An app that is used stays signed in; one that is not used
+  for that long has to ask again. Presenting a refresh token that was already
+  used ends the whole sign-in and revokes its agent access.
+
+Each approval creates an agent access named `App <client name> (<hex>)`. Change
+its permissions or revoke it under **Settings → Agent access**. A revocation
+takes effect on the app's next request. The app never gets the owner's rights:
+everything under `/api/agents`, `/api/security` and the session list stays
+refused to it.
+
+**Agent token (no HTTPS, or an external issuer).** On an instance reached over
+plain HTTP, for example on the LAN, or one that uses an external issuer
+(`PERSONALAFFE_MCP_ISSUER` set), the app uses an agent token. Create one under
+**Settings → Agent access**. The screen that shows the new or reissued token also
+shows a QR code with the instance address and the token, as JSON:
+`{"url":"http://192.168.1.20:8080","token":"pea_…"}`. Scan it in the app to pair.
+The address is the one the browser used to open the screen. The code carries the
+token in the clear, so show it only to the device you are pairing.
+
 ## What it reads
 
 The instance reads these variables in one block before it opens a socket — so a value it will not accept stops the start with the one line that
@@ -334,6 +383,7 @@ of them ends with.
 | `PERSONALAFFE_MCP_ISSUER` | unset | Exact HTTPS issuer from the OAuth provider’s OIDC discovery document. Optional compatibility mode for an existing external issuer. Leave all three MCP variables empty to use the built-in issuer. | `… must be the exact HTTPS issuer URL.` |
 | `PERSONALAFFE_MCP_SUBJECT` | unset | The permitted user’s stable, case-sensitive access-token subject (`sub`). | `… must be the permitted user's subject identifier.` |
 | `PERSONALAFFE_MCP_AGENT_ID` | unset | UUID of the workspace agent whose permissions apply to MCP calls. | `… must identify the local agent access granted to MCP.` |
+| `PERSONALAFFE_APP_SIGN_IN_DAYS` | `90` | Whole days, 1 to 3650. How long an app signed in through the built-in issuer stays signed in without being used. Every refresh renews it. See [Connecting the Android app](#connecting-the-android-app). | `… is a whole number of days.` or `… is between 1 and 3650 days.` |
 | `PERSONALAFFE_LOG_LEVEL` | `Information` | `Verbose`, `Debug`, `Information`, `Warning`, `Error` or `Fatal`. | `… is "chatty", which is not a level. It is one of: …` |
 
 Two more are read by the Compose file rather than by the instance, and mean

@@ -951,6 +951,37 @@ There are two credentials and the instance tells them apart itself:
   starts with `pea_` so that whoever finds one in a log or a shell history knows
   what they have found.
 
+**A bearer token without `pea_` is an app's.** Where the instance runs its
+built-in OAuth issuer (`PERSONALAFFE_PUBLIC_URL` is an HTTPS origin and no
+external issuer is configured), a native app can sign the owner in with
+Authorization Code and PKCE and send the access token it gets the same way:
+
+```
+Authorization: Bearer pat_…
+```
+
+That token is issued for the resource `https://workspace.example.com/api` with
+the scope `personalaffe.api`, and it is accepted here and nowhere else. A token
+issued for `/mcp` (scope `personalaffe.mcp`) is refused on `/api`, and an `/api`
+token is refused on `/mcp`. Behind it is an ordinary agent access, named
+`App <client name> (<hex>)`, with the permissions the owner chose on the approval
+screen. It is listed, changed and revoked under **Settings → Agent access** like
+any other, and revoking it refuses its next request. Access tokens last an hour,
+and the refresh token rotates on every use. See
+[Connecting the Android app](./operations.md#connecting-the-android-app).
+
+On such an instance a refused `/api` request also says where to sign in
+(RFC 9728). The body is the same `unauthenticated` problem document:
+
+```
+WWW-Authenticate: Bearer resource_metadata="https://workspace.example.com/.well-known/oauth-protected-resource/api", scope="personalaffe.api"
+```
+
+`error="invalid_token"` is added when a credential was sent. Without the
+built-in issuer there is no such header and
+`/.well-known/oauth-protected-resource/api` is `404`, and an app uses an agent
+token instead.
+
 The cookie's strictness follows the request's own scheme. Over HTTPS it is
 `__Host-personalaffe_session`, bound to this host and to `/`; over plain HTTP it
 is `personalaffe_session` without the prefix and without `secure`, because a
@@ -1046,7 +1077,7 @@ or one of these. Which one somebody has to hand is not the instance's business.
 Agent access is **not a second human account and never becomes one.** It has no
 password, no session and no way to sign in; what it has is a token and one
 answer per application — `none`, `read` or `read_write`, for `scratchpad`,
-`knowledge`, `tasks` and `files`.
+`knowledge`, `tasks`, `files`, `bookmarks` and `long_term_memory`.
 
 `read` reads and changes nothing; `read_write` includes deletion, which for
 Scratchpad is permanent and for lasting content is into the Trash. `none` is
@@ -1055,7 +1086,8 @@ refused as `forbidden`.
 **Everything under `/api/agents` and `/api/security`, and the session list, is
 the owner's alone** — not by a permission that could be granted, but because no
 permission for them exists. An agent that could issue a credential could issue
-itself a better one. The refusal happens before the request body is read, so an
+itself a better one. This includes an app signed in through the built-in issuer:
+its token is an agent's, never the owner's. The refusal happens before the request body is read, so an
 agent asking for one of these hears "not yours" rather than a remark about a
 field it was never going to be allowed to send.
 

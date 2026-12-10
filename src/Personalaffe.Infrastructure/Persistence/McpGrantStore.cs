@@ -2,22 +2,41 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Personalaffe.Application.Ports;
 using Personalaffe.Domain;
 
 namespace Personalaffe.Infrastructure.Persistence;
 
-public sealed record McpTokens(string AccessToken, string RefreshToken, int ExpiresIn);
+/// <summary>A freshly issued pair, and the resource the grant behind it is for.</summary>
+public sealed record McpTokens(string AccessToken, string RefreshToken, int ExpiresIn, string Resource);
 
 public sealed record McpRegisteredClient(string ClientId, string ClientName, string[] RedirectUris, string AuthMethod, string? SecretHash);
 
-/// <summary>Persistent OAuth credentials for the MCP resource. The workspace agent owns the application permissions.</summary>
-public sealed class McpGrantStore(PersonalaffeDbContext db, TimeProvider clock)
+/// <summary>
+/// Persistent OAuth credentials for the two resources of the built-in issuer: the MCP endpoint
+/// (<c>{origin}/mcp</c>) and the REST API (<c>{origin}/api</c>). The workspace agent owns the
+/// application permissions.
+/// </summary>
+/// <remarks>
+/// A grant is for exactly one resource, stored with it, and its tokens are accepted for that
+/// resource only. An MCP grant ends a fixed thirty days after consent. An app grant for the API
+/// slides: every redemption moves its end to <see cref="AppGrantSettings.Idle"/> after it.
+/// </remarks>
+public sealed class McpGrantStore(PersonalaffeDbContext db, TimeProvider clock, AppGrantSettings? apps = null)
 {
+    /// <summary>The path of the REST API resource, after the origin.</summary>
+    public const string ApiPath = "/api";
+
     private const int AccessLifetimeSeconds = 3600;
     private const string CodePrefix = "pac_";
     private const string AccessPrefix = "pat_";
     private const string RefreshPrefix = "par_";
     private static readonly TimeSpan GrantLifetime = TimeSpan.FromDays(30);
+    private readonly TimeSpan _appIdle = (apps ?? AppGrantSettings.Default).Idle;
+
+    /// <summary>Whether a resource is the REST API rather than the MCP endpoint.</summary>
+    /// <remarks>The origin has no path (<c>McpOAuthSettings</c>), so the suffix decides.</remarks>
+    public static bool IsApi(string resource) => resource.EndsWith(ApiPath, StringComparison.Ordinal);
 
     public async Task<McpRegisteredClient?> RegisterClientAsync(
         string clientName, string[] redirectUris, string authMethod, string? secretHash, CancellationToken ct)
@@ -64,11 +83,13 @@ public sealed class McpGrantStore(PersonalaffeDbContext db, TimeProvider clock)
         }
         var label = agentName[..labelLength];
         // A client can connect from multiple devices, each independently revocable.
-        var (agent, _) = AgentAccess.Grant($"MCP {label} ({Convert.ToHexString(RandomNumberGenerator.GetBytes(6))})", permissions, now);
+        var app = IsApi(resource);
+        var kind = app ? "App" : "MCP";
+        var (agent, _) = AgentAccess.Grant($"{kind} {label} ({Convert.ToHexString(RandomNumberGenerator.GetBytes(6))})", permissions, now);
         var grant = new McpGrantRow
         {
             AgentId = agent.Id, Agent = agent, ClientId = clientId, RedirectUri = redirectUri,
-            Resource = resource, Challenge = challenge, ExpiresAt = now + GrantLifetime,
+            Resource = resource, Challenge = challenge, ExpiresAt = now + (app ? _appIdle : GrantLifetime),
         };
         db.Add(grant);
         var code = NewCredential(agent.Id, CodePrefix, now.AddMinutes(5));
@@ -82,8 +103,9 @@ public sealed class McpGrantStore(PersonalaffeDbContext db, TimeProvider clock)
         return code;
     }
 
+    /// <param name="resource">The resource the client named, or <c>null</c> for the one the grant has.</param>
     public Task<McpTokens?> ExchangeCodeAsync(
-        string code, string clientId, string redirectUri, string resource, string verifier, CancellationToken ct)
+        string code, string clientId, string redirectUri, string? resource, string verifier, CancellationToken ct)
     {
         if (!IsToken(code, CodePrefix) || verifier.Length is < 43 or > 128 ||
             !verifier.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~'))
@@ -94,18 +116,19 @@ public sealed class McpGrantStore(PersonalaffeDbContext db, TimeProvider clock)
         return RedeemAsync(code, clientId, resource, redirectUri, challenge, ct);
     }
 
-    public Task<McpTokens?> RefreshAsync(string refreshToken, string clientId, string resource, CancellationToken ct) =>
+    /// <param name="resource">The resource the client named, or <c>null</c> for the one the grant has.</param>
+    public Task<McpTokens?> RefreshAsync(string refreshToken, string clientId, string? resource, CancellationToken ct) =>
         IsToken(refreshToken, RefreshPrefix)
             ? RedeemAsync(refreshToken, clientId, resource, null, null, ct)
             : Task.FromResult<McpTokens?>(null);
 
-    private async Task<McpTokens?> RedeemAsync(string secret, string clientId, string resource,
+    private async Task<McpTokens?> RedeemAsync(string secret, string clientId, string? resource,
         string? redirect, string? challenge, CancellationToken ct)
     {
         var digest = TokenSecret.HashOf(secret);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var grant = await LockGrantAsync(digest, ct);
-        if (grant is null || grant.ClientId != clientId || grant.Resource != resource ||
+        if (grant is null || grant.ClientId != clientId || (resource is not null && grant.Resource != resource) ||
             (redirect is not null && (grant.RedirectUri != redirect || grant.Challenge != challenge)))
         {
             return null;
@@ -133,16 +156,26 @@ public sealed class McpGrantStore(PersonalaffeDbContext db, TimeProvider clock)
         // Only refresh-token history is needed until the grant expires.
         await credentials.Where(c => c.AgentId == grant.AgentId && c.ExpiresAt <= now).ExecuteDeleteAsync(ct);
 
-        var expiry = now.AddSeconds(AccessLifetimeSeconds);
-        if (expiry > grant.ExpiresAt)
+        var ends = grant.ExpiresAt;
+        if (IsApi(grant.Resource))
         {
-            expiry = grant.ExpiresAt;
+            // Sliding: an app that keeps using its sign-in keeps it. Rotation and
+            // reuse detection are unchanged; only the end of the family moves.
+            ends = now + _appIdle;
+            await db.Set<McpGrantRow>().Where(g => g.AgentId == grant.AgentId)
+                .ExecuteUpdateAsync(set => set.SetProperty(g => g.ExpiresAt, ends), ct);
+        }
+
+        var expiry = now.AddSeconds(AccessLifetimeSeconds);
+        if (expiry > ends)
+        {
+            expiry = ends;
         }
         var access = NewCredential(grant.AgentId, AccessPrefix, expiry);
-        var refresh = NewCredential(grant.AgentId, RefreshPrefix, grant.ExpiresAt);
+        var refresh = NewCredential(grant.AgentId, RefreshPrefix, ends);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return new McpTokens(access, refresh, (int)(expiry - now).TotalSeconds);
+        return new McpTokens(access, refresh, (int)(expiry - now).TotalSeconds, grant.Resource);
     }
 
     public async Task<Caller?> AuthenticateAsync(string accessToken, string resource, CancellationToken ct)

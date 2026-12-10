@@ -17,16 +17,29 @@ public sealed record OAuthClient(string Id, string Name, string[] RedirectUris, 
         @"\Ahttp://(?<host>localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?(?<target>(?:[/?].*)?)\z",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-    public static bool IsRedirectUri(string? value) =>
+    // A native app's own scheme (RFC 8252 §7.1): reverse DNS with at least one dot, so
+    // no IANA scheme such as http, javascript or data can pass, lower case, and a single
+    // slash because there is no naming authority. Path characters only, nothing after.
+    private static readonly Regex PrivateUse = new(
+        @"\A[a-z][a-z0-9+\-]*(?:\.[a-z0-9][a-z0-9+\-]*)+:/(?:[A-Za-z0-9\-._~!$&'()+,;=:@%][A-Za-z0-9\-._~!$&'()+,;=:@%/]*)?\z",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    /// <summary>Whether a redirect URI may be registered.</summary>
+    /// <param name="publicClient">
+    /// A client without a secret (<c>none</c>), which alone may use a private-use scheme.
+    /// </param>
+    public static bool IsRedirectUri(string? value, bool publicClient = false) =>
         value is { Length: > 0 and <= 2048 }
         && !value.Any(c => c <= ' ' || c >= 127 || c is '#' or '\\' or '*')
         && Uri.TryCreate(value, UriKind.Absolute, out var uri)
-        && uri.IsWellFormedOriginalString() && uri.Host.Length > 0 && uri.UserInfo.Length == 0
-        && (uri.Scheme == "https" || Loopback.IsMatch(value));
+        && uri.IsWellFormedOriginalString() && uri.UserInfo.Length == 0
+        && (uri.Host.Length > 0 && (uri.Scheme == "https" || Loopback.IsMatch(value))
+            || publicClient && PrivateUse.IsMatch(value));
 
     public bool AllowsRedirect(string value)
     {
-        if (!IsRedirectUri(value)) return false;
+        // A private-use callback is compared literally, like every registered URI.
+        if (!IsRedirectUri(value, publicClient: AuthMethod == "none")) return false;
         if (RedirectUris.Contains(value, StringComparer.Ordinal)) return true;
         var requested = Loopback.Match(value);
         return requested.Success && RedirectUris.Any(registered =>
@@ -76,7 +89,7 @@ public sealed class OAuthClients(McpGrantStore store, IHttpClientFactory clients
                 var name = metadata.GetProperty("client_name").GetString();
                 var redirects = metadata.GetProperty("redirect_uris").EnumerateArray().Select(v => v.GetString()!).ToArray();
                 if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || redirects.Length is < 1 or > 16
-                    || !redirects.All(OAuthClient.IsRedirectUri)) return null;
+                    || !redirects.All(redirect => OAuthClient.IsRedirectUri(redirect))) return null;
                 var client = new OAuthClient(clientId, name, redirects, "none", null);
                 return cache.Set(clientId, client, TimeSpan.FromMinutes(5));
             }

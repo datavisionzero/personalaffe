@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Personalaffe.Application.Acts;
 using Personalaffe.Application.Ports;
 using Personalaffe.Domain;
+using Personalaffe.Infrastructure.Persistence;
 
 namespace Personalaffe.Api.Http;
 
@@ -90,7 +91,11 @@ public sealed class DoorHandler(
 
         if (Request.Headers.Authorization.ToString() is { Length: > 0 } authorization)
         {
-            caller = await admit.FromTokenAsync(authorization, Context.RequestAborted);
+            caller = AppToken(authorization) is { } token && Context.RequestServices.GetService<McpOAuthSettings>() is
+                { Integrated: true } issuer
+                ? await Context.RequestServices.GetRequiredService<McpGrantStore>()
+                    .AuthenticateAsync(token, issuer.ApiResource, Context.RequestAborted)
+                : await admit.FromTokenAsync(authorization, Context.RequestAborted);
         }
         else if (Request.Cookies.TryGetValue(BrowserCookie.For(Request).Name, out var secret))
         {
@@ -125,11 +130,39 @@ public sealed class DoorHandler(
     /// The problem document rather than a bare status: a client branches on the
     /// code, and a 401 without a body would be the one refusal that has none.
     /// </summary>
-    protected override Task HandleChallengeAsync(AuthenticationProperties properties) =>
-        Problems.WriteAsync(
+    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        // Where an app can sign in through the built-in issuer, say where to start
+        // (RFC 9728). The body is the same problem document either way.
+        if (Request.Path.StartsWithSegments(Routes.Api)
+            && Context.RequestServices.GetService<McpOAuthSettings>() is { Integrated: true } issuer)
+        {
+            Response.Headers.WWWAuthenticate = McpOAuth.ApiChallenge(
+                issuer, Request.Headers.Authorization.Count > 0 ? "invalid_token" : null);
+        }
+
+        return Problems.WriteAsync(
             Context,
             RefusalCode.Unauthenticated,
             "Sign in with a browser, or send an agent token as `Authorization: Bearer <token>`.");
+    }
+
+    /// <summary>
+    /// A bearer credential that is not an agent token: an access token the built-in
+    /// issuer gave an app for this API, or nothing anybody issued. The grant store
+    /// decides which, for the <c>/api</c> resource only, so an MCP token is refused.
+    /// </summary>
+    private static string? AppToken(string authorization)
+    {
+        var parts = authorization.Trim().Split(
+            ' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        return parts.Length == 2
+            && parts[0].Equals("Bearer", StringComparison.OrdinalIgnoreCase)
+            && !parts[1].StartsWith(TokenSecret.Prefix, StringComparison.Ordinal)
+                ? parts[1]
+                : null;
+    }
 
     protected override Task HandleForbiddenAsync(AuthenticationProperties properties) =>
         Problems.WriteAsync(Context, RefusalCode.Forbidden, detail: null);
