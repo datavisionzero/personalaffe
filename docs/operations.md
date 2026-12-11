@@ -312,7 +312,9 @@ the [Long Term Memory skill guide](long-term-memory.md).
 ## Connecting the Android app
 
 The Android app reaches the workspace through the REST API under `/api`. It
-connects in one of two ways, depending on the instance.
+connects in one of two ways, depending on the instance. **Settings → Android
+app** works out which one applies, walks through it, and lists the connected
+phones with a button to disconnect each one.
 
 **Sign-in with the workspace (HTTPS and the built-in issuer).** This works when
 `PERSONALAFFE_PUBLIC_URL` is the public HTTPS origin and none of the three
@@ -343,20 +345,28 @@ What happens underneath, for app developers:
   for that long has to ask again. Presenting a refresh token that was already
   used ends the whole sign-in and revokes its agent access.
 
-Each approval creates an agent access named `App <client name> (<hex>)`. Change
-its permissions or revoke it under **Settings → Agent access**. A revocation
+Each approval creates an agent access named `App <client name> (<hex>)`. It is
+listed under **Settings → Android app**, where it can be disconnected. Change its
+permissions under **Settings → Agent access**. A revocation
 takes effect on the app's next request. The app never gets the owner's rights:
 everything under `/api/agents`, `/api/security` and the session list stays
 refused to it.
 
-**Agent token (no HTTPS, or an external issuer).** On an instance reached over
+**Pairing code (no HTTPS, or an external issuer).** On an instance reached over
 plain HTTP, for example on the LAN, or one that uses an external issuer
-(`PERSONALAFFE_MCP_ISSUER` set), the app uses an agent token. Create one under
-**Settings → Agent access**. The screen that shows the new or reissued token also
-shows a QR code with the instance address and the token, as JSON:
+(`PERSONALAFFE_MCP_ISSUER` set), the app uses an agent token. Under **Settings →
+Android app**, name the phone, choose what it may reach and select **Show pairing
+code**. That creates an agent access named `App <phone name>` and shows a QR code
+with the instance address and the token, as JSON:
 `{"url":"http://192.168.1.20:8080","token":"pea_…"}`. Scan it in the app to pair.
-The address is the one the browser used to open the screen. The code carries the
-token in the clear, so show it only to the device you are pairing.
+The address is the one the browser used to open the screen. The code is shown
+only once and carries the token in the clear, so show it only to the device you
+are pairing. If the scan fails, the same screen shows the address and the token
+to type in. Where sign-in is available, pairing is offered as the second way in.
+
+The screen recognises a phone by the `App ` at the start of an agent access's
+name. Other agent accesses do not appear there, and Agent access shows no
+pairing code.
 
 ## What it reads
 

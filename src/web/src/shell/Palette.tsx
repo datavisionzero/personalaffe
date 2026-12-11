@@ -124,6 +124,7 @@ function PaletteBody({
       { id: "go:settings", label: "Settings", hint: "Applications, security, agent access.", group: "Go to", run: go("/settings") },
       { id: "go:applications", label: "Applications", hint: "Switch one on or off.", group: "Settings", run: go("/settings/applications") },
       { id: "go:security", label: "Security", hint: "Password, second factor, signed-in browsers.", group: "Settings", run: go("/settings/security") },
+      { id: "go:android", label: "Android app", hint: "Connect your phone, or disconnect one.", group: "Settings", run: go("/settings/android") },
       { id: "go:agents", label: "Agent access", hint: "The tokens you have handed out.", group: "Settings", run: go("/settings/agents") },
       { id: "theme:light", label: "Light theme", group: "Appearance", run: close(() => setTheme("light")) },
       { id: "theme:dark", label: "Dark theme", group: "Appearance", run: close(() => setTheme("dark")) },

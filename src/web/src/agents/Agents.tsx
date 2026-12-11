@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router";
 
 import { api, type Schemas } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, Refused } from "@/shared/Form";
 import { AgentPermissions } from "@/agents/AgentPermissions";
-import { PairingCode } from "@/agents/PairingCode";
 import { refusal } from "@/session/useSession";
 
 type Agent = Schemas["AgentResponse"];
@@ -114,6 +114,13 @@ export function Agents() {
           A named key to part of this workspace, revocable on its own. It is not a second account:
           an agent cannot issue credentials, change how you sign in, or reset the instance.
         </p>
+        <p className="text-muted-foreground text-sm text-balance">
+          Connecting your phone? That has its own place:{" "}
+          <Link className="text-brand underline-offset-4 hover:underline" to="/settings/android">
+            Android app
+          </Link>
+          .
+        </p>
       </div>
 
       <Refused>{refused}</Refused>
@@ -154,7 +161,6 @@ function Token({
       <code className="border-border bg-muted rounded-md border px-3 py-2 font-mono text-sm break-all">
         {issued.token}
       </code>
-      <PairingCode url={location.origin} token={issued.token} />
       <div>
         <Button type="button" variant="outline" onClick={onDone}>
           I have it

@@ -965,8 +965,9 @@ the scope `personalaffe.api`, and it is accepted here and nowhere else. A token
 issued for `/mcp` (scope `personalaffe.mcp`) is refused on `/api`, and an `/api`
 token is refused on `/mcp`. Behind it is an ordinary agent access, named
 `App <client name> (<hex>)`, with the permissions the owner chose on the approval
-screen. It is listed, changed and revoked under **Settings → Agent access** like
-any other, and revoking it refuses its next request. Access tokens last an hour,
+screen. It appears under **Settings → Android app** and, like any other, under
+**Settings → Agent access**, where it is changed or revoked. Revoking it refuses
+its next request. Access tokens last an hour,
 and the refresh token rotates on every use. See
 [Connecting the Android app](./operations.md#connecting-the-android-app).
 

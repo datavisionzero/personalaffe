@@ -1,6 +1,7 @@
 import { NavLink, Navigate, Route, Routes } from "react-router";
 
 import { Agents } from "@/agents/Agents";
+import { AndroidApp } from "@/mobile/AndroidApp";
 import { Security } from "@/security/Security";
 import { Denied } from "@/shell/States";
 import type { TheApplications } from "@/shell/useApplications";
@@ -20,7 +21,7 @@ import { HomeSettings } from "./HomeSettings";
  * this area and it stays put while they are walked between
  * (`docs/mvp-plan.md`, PERSONAL-E4: area-owned navigation).
  *
- * <b>Security and agent access are the owner's alone</b>, which the API
+ * <b>Security, the Android app and agent access are the owner's alone</b>, which the API
  * enforces and this reflects: an agent that reached these addresses would see
  * a refusal where the owner sees a screen, so it is told instead.
  */
@@ -30,6 +31,7 @@ export function Settings({ me, applications }: { me: Me; applications: TheApplic
     { path: "/settings/home", label: "Home page" },
     { path: "/settings/appearance", label: "Appearance" },
     { path: "/settings/security", label: "Security" },
+    { path: "/settings/android", label: "Android app" },
     { path: "/settings/agents", label: "Agent access" },
   ];
 
@@ -68,6 +70,10 @@ export function Settings({ me, applications }: { me: Me; applications: TheApplic
           <Route
             path="security"
             element={me.kind === "owner" ? <Security /> : <Denied what="Security" />}
+          />
+          <Route
+            path="android"
+            element={me.kind === "owner" ? <AndroidApp /> : <Denied what="Android app" />}
           />
           <Route
             path="agents"

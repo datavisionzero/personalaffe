@@ -85,7 +85,7 @@ export function McpConsent({ onSessionChanged }: { onSessionChanged: () => void 
         </fieldset>
         <p className="text-muted-foreground text-sm">
           Allow access only if you started this connection and recognize the callback address.
-          You can change or revoke it in Settings → Agent access.
+          You can change or revoke it in Settings → {details.kind === "app" ? "Android app" : "Agent access"}.
         </p>
         <div className="flex gap-2">
           <Button type="button" disabled={sending} onClick={() => void decide(true)}>Allow access</Button>
